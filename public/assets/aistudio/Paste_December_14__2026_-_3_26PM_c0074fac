@@ -1,0 +1,1112 @@
+# MASTER PROMPT — SK TOURNAMENTS 2090
+## Build a Complete Futuristic 3D Free Fire Tournament Platform
+
+Act as a world-class senior full-stack developer, UI/UX designer, 3D motion designer, Firebase architect, cybersecurity engineer, and gaming platform specialist.
+
+I want you to build a complete, production-ready, futuristic Free Fire tournament application named **SK TOURNAMENTS** using Google AI Studio.
+
+This must NOT be a basic HTML template or a simple dashboard. Build a premium, cinematic, futuristic gaming platform inspired by the year 2090 and high-budget science-fiction movies.
+
+The application must contain a complete User Panel and Admin Panel, connected to the same secure Firebase backend.
+
+IMPORTANT: If I provide an existing project, first inspect and understand its entire codebase, features, Firebase structure, and workflows. Preserve all working features unless an improvement is necessary. Upgrade the existing project instead of unnecessarily rebuilding or deleting working functionality.
+
+---
+
+# 1. BRAND IDENTITY & VISUAL DESIGN
+
+App Name: SK TOURNAMENTS
+
+Theme: FUTURE 2090 — NEXT GENERATION ESPORTS.
+
+Create a unique, premium, futuristic visual identity.
+
+Design inspiration:
+- Futuristic sci-fi movies.
+- Advanced holographic interfaces.
+- Next-generation esports arenas.
+- Cyberpunk-inspired environments.
+- Premium gaming command centers.
+- 3D glassmorphism.
+- Holographic panels.
+- Cinematic lighting.
+
+## Color Palette
+
+Use a consistent premium color system throughout the entire application:
+
+- Deep Space Black: #050711
+- Midnight Navy: #0B1024
+- Electric Cyan: #00E5FF
+- Neon Violet: #8B5CFF
+- Plasma Blue: #315BFF
+- Soft White: #F4F7FF
+- Premium Gold: #FFC857
+- Success Green: #31F7A4
+- Error Red: #FF466B
+
+Use cyan and violet as primary futuristic accent colors, with gold for prizes and rewards.
+
+Avoid random colors and inconsistent gradients.
+
+## 3D VISUAL EXPERIENCE
+
+Make the app feel like a futuristic gaming universe.
+
+Include:
+- Animated 3D coin models.
+- Floating holographic cards.
+- Glowing tournament panels.
+- Animated neon borders.
+- 3D rotating reward coins.
+- Particle backgrounds.
+- Smooth parallax effects.
+- Cinematic screen transitions.
+- Animated loading screens.
+- Holographic profile cards.
+- Futuristic navigation.
+- Glowing buttons with smooth hover effects.
+- Premium animated icons.
+- Dynamic background lighting.
+- Beautiful empty states.
+- Animated success and failure notifications.
+
+Use Three.js, React Three Fiber, CSS 3D transforms, or other suitable technologies where appropriate.
+
+IMPORTANT:
+Do not sacrifice performance for visual effects. Optimize 3D elements, lazy-load heavy assets, respect reduced-motion preferences, and provide a lightweight fallback for low-end Android devices.
+
+The interface must be responsive on Android, iPhone, tablets, and desktop.
+
+---
+
+# 2. APP CURRENCY — NOVA COIN
+
+Create a unique in-app currency called:
+
+**NOVA COIN**
+
+Design an original futuristic coin symbol for Nova Coin.
+
+Suggested symbol concept: A glowing circular coin with a futuristic N-shaped energy mark.
+
+Create:
+- Unique Nova Coin logo.
+- 3D animated Nova Coin.
+- Animated coin balance counter.
+- Coin earning animation.
+- Coin spending animation.
+- Coin transaction history.
+- Coin reward effects.
+- Coin transfer/adjustment controls for authorized admin operations.
+
+The symbol must be used consistently throughout the app.
+
+Do not use ordinary currency symbols in place of the Nova Coin symbol.
+
+Keep Nova Coins separate from any real-money payment amounts and from any separately configured diamond balance. Clearly label each balance.
+
+Create a proper server-controlled coin ledger so balances cannot be manipulated by users.
+
+---
+
+# 3. USER AUTHENTICATION
+
+Implement Firebase Authentication.
+
+Features:
+- Email and password registration.
+- Login.
+- Logout.
+- Forgot password.
+- Email verification.
+- User profile creation.
+- Full name.
+- Phone number.
+- Free Fire UID.
+- Free Fire in-game name.
+- Profile picture.
+- Account creation date.
+- Referral code.
+- User account status.
+
+Users must only access their own account information.
+
+Admin access must be securely restricted to:
+
+**maazwali35@gmail.com**
+
+IMPORTANT ADMIN ACCESS RULE:
+
+When a user logs in with maazwali35@gmail.com, the application must show the Admin Panel inside the same application.
+
+All other users must only see the normal User Panel.
+
+Do not create a separate public admin website.
+
+Do not show admin buttons, admin navigation, or admin data to ordinary users.
+
+Do not rely only on frontend email checking. Implement Firebase custom claims or another secure server-side authorization mechanism. Verify the authenticated UID and email on the backend and enforce admin permissions through Firestore Security Rules and Cloud Functions.
+
+An ordinary user must never be able to grant themselves admin access by changing JavaScript or browser storage.
+
+The admin email must be configurable securely, but the initial authorized admin email is maazwali35@gmail.com.
+
+---
+
+# 4. USER PANEL — MAIN EXPERIENCE
+
+Create a premium futuristic user dashboard.
+
+The dashboard should display:
+
+- Welcome message with user's name.
+- Profile picture.
+- Nova Coin balance.
+- Diamond balance.
+- VIP membership status.
+- Active tournaments.
+- Upcoming matches.
+- Recent activities.
+- Latest announcements.
+- Special events.
+- Promotional banners.
+- Daily rewards.
+- Leaderboard preview.
+
+Create a beautiful futuristic home screen with smooth navigation.
+
+Bottom navigation on mobile:
+
+1. Home
+2. Tournaments
+3. Wallet
+4. Leaderboard
+5. Profile
+
+Use animated icons and clear labels.
+
+---
+
+# 5. TOURNAMENT SYSTEM
+
+This is the core feature of the application.
+
+Users must be able to browse and join Free Fire tournaments.
+
+Tournament cards must display:
+
+- Tournament title.
+- Tournament thumbnail.
+- Game name.
+- Game mode.
+- Map.
+- Solo / Duo / Squad.
+- Entry fee.
+- Prize pool.
+- Per-kill reward.
+- Maximum players.
+- Joined players.
+- Remaining slots.
+- Match date.
+- Match time.
+- Tournament status.
+- VIP discount if applicable.
+
+Tournament statuses:
+
+- Upcoming
+- Registration Open
+- Almost Full
+- Full
+- Live
+- Completed
+- Cancelled
+
+## Tournament Details
+
+When a user opens a tournament, show:
+
+- Full tournament information.
+- Rules.
+- Entry fee.
+- Prize distribution.
+- Map and mode.
+- Match schedule.
+- Participant count.
+- Join button.
+- Room ID and password when authorized.
+
+## Join Tournament Workflow
+
+1. User selects a tournament.
+2. User enters Free Fire UID.
+3. User enters in-game name.
+4. App checks account eligibility.
+5. App checks available tournament slots.
+6. App checks the user's balance.
+7. App deducts the correct entry fee using a secure backend transaction.
+8. User is registered.
+9. User receives a confirmation.
+10. Participant list updates.
+
+Prevent:
+- Duplicate registration.
+- Negative balances.
+- Joining full tournaments.
+- Joining cancelled tournaments.
+- Unauthorized fee changes.
+- Race conditions when multiple users join simultaneously.
+
+Support Solo, Duo, and Squad tournaments.
+
+For Duo and Squad tournaments, allow team creation, teammate invitations, and team registration.
+
+---
+
+# 6. MATCH ROOM SYSTEM
+
+Admin can configure:
+
+- Room ID.
+- Room password.
+- Room opening time.
+- Match start time.
+- Room instructions.
+
+Show room details only to eligible registered participants.
+
+Room information must be securely stored and delivered through authorized backend access.
+
+Add:
+- Copy Room ID button.
+- Copy Password button.
+- Countdown timer.
+- Match reminders.
+- Match status.
+- Room opening notification.
+
+Do not expose room credentials to users who have not joined the tournament.
+
+---
+
+# 7. WALLET SYSTEM
+
+Create a premium futuristic wallet screen.
+
+Display separate balances:
+
+- Nova Coins.
+- Diamonds.
+- Winning Balance.
+- Deposit History.
+- Withdrawal History.
+- Transaction History.
+
+Every balance must be stored and updated securely.
+
+## Add Diamonds / Deposit Request
+
+Users should be able to request diamonds through JazzCash.
+
+Show:
+- Payment method: JazzCash.
+- Admin's JazzCash number.
+- Payment account name.
+- Requested amount.
+- Reference / Transaction ID.
+- Payment screenshot or receipt upload.
+- Submit request button.
+
+Default JazzCash number:
+
+**03703540363**
+
+IMPORTANT:
+
+The JazzCash number must NOT be permanently hardcoded in the user interface.
+
+Create an Admin Settings section where the admin can:
+
+- Change JazzCash number.
+- Change JazzCash account holder name.
+- Change payment instructions.
+- Change available payment methods.
+- Enable or disable JazzCash.
+- Configure payment-related information.
+
+Whenever the admin changes the JazzCash number, the updated number must automatically appear in the user's Add Diamonds section.
+
+Initial default number: 03703540363.
+
+Payment workflow:
+
+1. User opens Add Diamonds.
+2. User sees the current JazzCash details.
+3. User enters the requested amount.
+4. User completes payment externally.
+5. User submits the transaction ID and payment proof.
+6. Request status becomes Pending.
+7. Admin reviews the request.
+8. Admin approves or rejects it.
+9. On approval, the appropriate diamond balance is credited exactly once.
+10. User receives a notification.
+
+Never automatically approve a deposit simply because the user uploaded a screenshot.
+
+Prevent duplicate approval and duplicate crediting.
+
+## Withdrawal System
+
+Users can request withdrawals of eligible winning balances.
+
+Collect:
+- Withdrawal amount.
+- Payment method.
+- Account holder name.
+- JazzCash or other supported payment account.
+- Required account details.
+
+Request statuses:
+- Pending
+- Approved
+- Processing
+- Paid
+- Rejected
+
+Admin must be able to review each request.
+
+When paid, record the transaction securely and exactly once.
+
+If rejected, restore the reserved amount according to the transaction rules.
+
+---
+
+# 8. TRANSACTION HISTORY
+
+Create a complete transaction history.
+
+Include:
+- Diamond deposits.
+- Diamond spending.
+- Tournament entry fees.
+- Winning rewards.
+- Nova Coin rewards.
+- Nova Coin spending.
+- Refunds.
+- Withdrawals.
+- Admin adjustments.
+
+Each transaction must show:
+- Unique transaction ID.
+- Transaction type.
+- Amount.
+- Date and time.
+- Previous balance.
+- New balance.
+- Status.
+- Description.
+
+Users must not be able to edit transaction records.
+
+---
+
+# 9. VIP MEMBERSHIP
+
+Create a premium VIP system.
+
+Features:
+- VIP badge.
+- VIP profile border.
+- Special VIP animations.
+- Tournament discounts.
+- Exclusive tournaments.
+- VIP-only rewards.
+- VIP membership expiry date.
+
+Admin can:
+- Enable VIP.
+- Disable VIP.
+- Set expiry date.
+- Configure discount percentage.
+- Create VIP-only tournaments.
+
+Initial VIP discount can be 20%, configurable by admin.
+
+Never allow expired VIP memberships to receive benefits.
+
+---
+
+# 10. COUPON SYSTEM
+
+Users can redeem coupon codes.
+
+Features:
+- Enter coupon code.
+- Validate coupon.
+- Show reward.
+- Redeem button.
+- Success animation.
+- Redemption history.
+
+Coupon reward types:
+- Nova Coins.
+- Diamonds.
+- VIP membership.
+- Tournament discount.
+
+Admin can:
+- Create coupon.
+- Set reward.
+- Set expiry.
+- Set usage limit.
+- Set maximum redemptions per user.
+- Enable or disable coupon.
+- Delete coupon.
+
+Prevent duplicate redemption and unauthorized reward creation.
+
+---
+
+# 11. LEADERBOARD
+
+Create an animated futuristic leaderboard.
+
+Display:
+- Top players.
+- Player profile picture.
+- Username.
+- Total winnings.
+- Tournament wins.
+- Kills.
+- Points.
+- Rank.
+
+Add special animated podiums for the top three players.
+
+Support weekly, monthly, and all-time rankings.
+
+Leaderboard data must be based on verified tournament results, not arbitrary user input.
+
+---
+
+# 12. EVENTS & NEWS
+
+Create a dedicated events section.
+
+Display:
+- Special tournaments.
+- Upcoming competitions.
+- Event banners.
+- Event descriptions.
+- Start and end dates.
+- Participation instructions.
+
+Create a news and announcements section.
+
+Admin can publish:
+- Tournament updates.
+- Maintenance announcements.
+- New features.
+- Special rewards.
+- Important notices.
+
+Users should receive in-app notifications for important announcements.
+
+---
+
+# 13. REFERRAL SYSTEM
+
+Every user gets a unique referral code.
+
+When a new user registers using a valid referral code:
+
+- Record the referral relationship.
+- Reward the new user.
+- Reward the referrer.
+- Display referral history.
+
+Default bonus: 20 units of the existing referral reward currency, configurable by admin.
+
+Prevent:
+- Self-referrals.
+- Duplicate referrals.
+- Fake account abuse.
+- Repeated rewards.
+
+---
+
+# 14. DAILY REWARDS
+
+Create a daily login reward system.
+
+Users can claim rewards according to a configurable reward schedule.
+
+Include:
+- Daily reward calendar.
+- Consecutive login streak.
+- Animated claim button.
+- Reward history.
+- Special weekly rewards.
+
+Admin can configure the rewards.
+
+Prevent multiple claims for the same reward period.
+
+---
+
+# 15. REPORT A PROBLEM — USER SUPPORT
+
+Add a visible **Report a Problem** option inside the User Panel.
+
+It should be accessible from Profile and Settings.
+
+Users can submit:
+
+- Login problems.
+- Payment problems.
+- Missing diamonds.
+- Tournament joining problems.
+- Room ID/password problems.
+- Withdrawal problems.
+- Account problems.
+- Other issues.
+
+Report form fields:
+
+- Problem category.
+- Short title.
+- Detailed description.
+- Screenshot upload.
+- Related tournament ID, if applicable.
+- Transaction ID, if applicable.
+
+After submission:
+- Generate a unique ticket ID.
+- Show confirmation.
+- Allow users to view their submitted tickets.
+- Show ticket status.
+- Allow users to reply to support.
+
+Ticket statuses:
+- Open
+- In Review
+- Waiting for User
+- Resolved
+- Closed
+
+Create a complete Admin Support Center.
+
+Admin must be able to:
+- View all reports.
+- Search tickets.
+- Filter by status.
+- Open user reports.
+- View attached screenshots.
+- Reply to users.
+- Change ticket status.
+- Add internal admin notes.
+
+Never expose one user's private support tickets to another user.
+
+---
+
+# 16. PROFILE & SETTINGS
+
+User profile must contain:
+
+- Profile image.
+- Username.
+- Full name.
+- Email.
+- Phone number.
+- Free Fire UID.
+- In-game name.
+- Account creation date.
+- Referral code.
+- VIP status.
+- Tournament statistics.
+- Total wins.
+- Total kills.
+- Total winnings.
+
+Settings:
+- Edit profile.
+- Change password.
+- Notification preferences.
+- Sound settings.
+- Privacy policy.
+- Terms and conditions.
+- About the app.
+- How to play.
+- Contact support.
+- Report a Problem.
+- Logout.
+
+---
+
+# 17. ADMIN PANEL — INSIDE THE SAME APP
+
+Do NOT create a separate admin application.
+
+Admin Panel must be integrated into the same application.
+
+Only the authorized admin account maazwali35@gmail.com can access it.
+
+When the admin logs in, show a special Admin Dashboard option.
+
+Ordinary users must never see or access admin functionality.
+
+## Admin Dashboard
+
+Show live statistics:
+
+- Total users.
+- Active users.
+- Total tournaments.
+- Upcoming tournaments.
+- Live tournaments.
+- Completed tournaments.
+- Pending deposits.
+- Pending withdrawals.
+- Total diamond deposits.
+- Total winning payouts.
+- Pending support tickets.
+- Total Nova Coins issued.
+
+Create charts and analytics.
+
+## Admin Tournament Management
+
+Admin can:
+
+- Create tournaments.
+- Edit tournaments.
+- Delete tournaments.
+- Set tournament image.
+- Set game mode.
+- Set map.
+- Set solo, duo, squad.
+- Set entry fee.
+- Set prize pool.
+- Set per-kill reward.
+- Set player limit.
+- Set tournament date/time.
+- Set rules.
+- Set room ID.
+- Set room password.
+- Set tournament status.
+- View participants.
+- Remove participants with a recorded reason.
+- Cancel tournaments.
+- Issue refunds when necessary.
+
+## Admin Results Management
+
+Create a dedicated match result section.
+
+Admin can:
+- Select tournament.
+- View registered players.
+- Enter player/team placement.
+- Enter kills.
+- Enter earned points.
+- Enter winning amount.
+- Upload result screenshots.
+- Save results.
+- Review and publish results.
+
+Create a secure prize distribution workflow.
+
+Admin must preview the payout before confirming.
+
+Use server-side validation and idempotent transactions to prevent duplicate rewards.
+
+Record all results and payouts in an audit log.
+
+## Admin Deposit Management
+
+Admin can:
+- View pending deposits.
+- View transaction IDs.
+- View screenshots.
+- Approve deposits.
+- Reject deposits.
+- Add rejection reason.
+- Search deposit requests.
+- Filter requests by date and status.
+
+## Admin Withdrawal Management
+
+Admin can:
+- View withdrawal requests.
+- View user details.
+- View payment details.
+- Approve requests.
+- Mark as processing.
+- Mark as paid.
+- Reject requests.
+- Record payment reference.
+- View withdrawal history.
+
+## Admin User Management
+
+Admin can:
+- View all users.
+- Search users.
+- View user profiles.
+- View user balances.
+- Add Nova Coins.
+- Deduct Nova Coins.
+- Add diamonds.
+- Deduct diamonds.
+- Enable or disable VIP.
+- Ban users.
+- Unban users.
+- Suspend accounts.
+- View tournament history.
+- View transactions.
+- View referral history.
+
+Every balance adjustment must require a reason and be recorded in an immutable admin audit log.
+
+## Admin Coupon Management
+
+Create, edit, activate, deactivate, and delete coupon codes.
+
+## Admin VIP Management
+
+Manage VIP membership and discounts.
+
+## Admin Advertisement Management
+
+Admin can:
+- Add advertisement.
+- Upload banner.
+- Add destination link.
+- Enable or disable.
+- Change display order.
+- Delete advertisement.
+
+## Admin Events Management
+
+Create, edit, publish, and delete events.
+
+## Admin News Management
+
+Publish, edit, and delete announcements.
+
+## Admin Payment Settings
+
+This section is especially important.
+
+Allow admin to update:
+- JazzCash number.
+- JazzCash account holder name.
+- Payment instructions.
+- Deposit methods.
+- Withdrawal methods.
+- Payment availability.
+
+Initial JazzCash number: 03703540363.
+
+Changes must update the User Panel automatically through Firebase.
+
+## Admin App Settings
+
+Allow configuration of:
+- App name.
+- App logo.
+- Support information.
+- Referral reward.
+- VIP discount.
+- Daily rewards.
+- Currency reward settings.
+- Tournament settings.
+- Maintenance mode.
+- Announcement banner.
+
+## Admin Support Center
+
+Manage all Report a Problem tickets.
+
+---
+
+# 18. NOTIFICATION SYSTEM
+
+Create an in-app notification center.
+
+Notify users when:
+
+- Deposit is approved.
+- Deposit is rejected.
+- Withdrawal is paid.
+- Withdrawal is rejected.
+- Tournament is joined.
+- Tournament room is available.
+- Tournament is starting soon.
+- Match results are published.
+- Prize is credited.
+- Coupon is redeemed.
+- VIP is activated.
+- Support ticket receives a reply.
+- New announcements are published.
+
+Add unread notification counts and mark-as-read functionality.
+
+Push notifications can be added through Firebase Cloud Messaging where supported and properly configured.
+
+---
+
+# 19. FIREBASE BACKEND & DATABASE
+
+Use Firebase as the main backend.
+
+Recommended technologies:
+
+- React.
+- TypeScript.
+- Vite.
+- Tailwind CSS.
+- Framer Motion.
+- Three.js or React Three Fiber.
+- Firebase Authentication.
+- Cloud Firestore.
+- Firebase Storage.
+- Firebase Cloud Functions.
+- Firebase Cloud Messaging.
+- Firebase Hosting.
+
+Create a clean, scalable Firestore data structure.
+
+Suggested collections:
+
+users
+tournaments
+tournament_participants
+teams
+diamond_requests
+withdrawals
+transactions
+coin_ledger
+coupons
+coupon_redemptions
+advertisements
+news
+events
+notifications
+support_tickets
+support_messages
+match_results
+prize_distributions
+app_settings
+payment_settings
+admin_audit_logs
+
+Use proper document relationships and indexing.
+
+Implement:
+- Secure Firestore rules.
+- Firebase Storage rules.
+- Server-side validation.
+- Atomic transactions.
+- Cloud Functions for financial operations.
+- Role-based access control.
+- Rate limiting where appropriate.
+- Input sanitization.
+- Error handling.
+- Duplicate request protection.
+- Audit logging.
+
+Never store secret keys in frontend code.
+
+Never trust user-submitted balance values.
+
+Never allow clients to directly modify their own winning balances or admin permissions.
+
+---
+
+# 20. SECURITY REQUIREMENTS
+
+Security is extremely important because this application handles user accounts, virtual balances, payments, and rewards.
+
+Implement:
+
+- Secure authentication.
+- Admin custom claims.
+- Strict Firestore Security Rules.
+- Server-side wallet operations.
+- Secure file uploads.
+- Validation of every request.
+- Protection against duplicate transactions.
+- Protection against unauthorized balance changes.
+- Protection against unauthorized tournament modifications.
+- Secure admin-only settings.
+- Audit logs for all sensitive actions.
+
+Admin email:
+maazwali35@gmail.com
+
+Only this authorized admin should have full admin access.
+
+Do not expose payment account information, private user data, or tournament room credentials to unauthorized users.
+
+---
+
+# 21. USER EXPERIENCE & ANIMATIONS
+
+Every important interaction should feel premium.
+
+Examples:
+
+- When a user opens the app, show a cinematic SK TOURNAMENTS loading animation.
+- Nova Coin should rotate with a subtle 3D effect.
+- When a user receives a reward, show an animated reward reveal.
+- When a tournament is joined, show a futuristic success animation.
+- When a user reaches VIP status, show a premium VIP activation animation.
+- When a match starts, display a cinematic countdown.
+- Use smooth page transitions.
+- Add haptic feedback where supported.
+- Add optional sound effects with user-controlled settings.
+
+Avoid excessive animation that makes the app slow.
+
+---
+
+# 22. INSTALLABLE APP / PWA
+
+Make the application installable on mobile devices.
+
+Include:
+- PWA manifest.
+- App icons.
+- Splash screen.
+- Theme colors.
+- Responsive layout.
+- Offline-friendly static shell.
+- Appropriate caching.
+- Install instructions.
+
+Do not falsely show financial transactions as successful while offline.
+
+---
+
+# 23. QUALITY ASSURANCE
+
+Before considering the project complete, test every important workflow.
+
+Test:
+- Registration.
+- Login.
+- Password reset.
+- User permissions.
+- Admin permissions.
+- Tournament creation.
+- Tournament joining.
+- Duplicate joining prevention.
+- Full tournament prevention.
+- Entry fee deduction.
+- Deposit requests.
+- Deposit approval.
+- Duplicate deposit prevention.
+- Withdrawal requests.
+- Withdrawal rejection and refund.
+- Prize distribution.
+- Nova Coin transactions.
+- VIP expiry.
+- Coupon redemption.
+- Referral rewards.
+- Support tickets.
+- Screenshot uploads.
+- Payment settings updates.
+- Notifications.
+
+Fix all major bugs.
+
+Do not leave buttons that look functional but do nothing.
+
+Do not create fake payment confirmations.
+
+Do not use hardcoded sample data as if it were live data.
+
+Clearly identify any feature that requires external configuration or manual setup.
+
+---
+
+# 24. DEVELOPMENT INSTRUCTIONS
+
+Work systematically.
+
+PHASE 1:
+Inspect the existing project and understand all files, components, dependencies, and Firebase configuration.
+
+PHASE 2:
+Preserve existing functionality and improve the architecture.
+
+PHASE 3:
+Build the complete futuristic design system and responsive User Panel.
+
+PHASE 4:
+Build the integrated Admin Panel with strict admin-only authorization.
+
+PHASE 5:
+Implement Firebase database, authentication, security rules, and Cloud Functions.
+
+PHASE 6:
+Implement tournaments, wallet, deposits, withdrawals, Nova Coins, and prize distribution.
+
+PHASE 7:
+Implement support tickets, notifications, events, leaderboard, and other features.
+
+PHASE 8:
+Test every workflow and fix errors.
+
+IMPORTANT DEVELOPMENT RULES:
+
+- Do not remove existing working features.
+- Do not create placeholder buttons.
+- Do not use fake backend functionality.
+- Do not expose admin access to normal users.
+- Do not put sensitive secrets in frontend code.
+- Do not hardcode JazzCash settings.
+- Keep the app maintainable and scalable.
+- Use reusable components.
+- Use clean TypeScript.
+- Make the app fast and mobile-first.
+- Provide clear Firebase setup instructions.
+- Provide any required Cloud Functions and security rules.
+- Do not claim deployment or testing has succeeded unless it actually has.
+
+If the full application is too large to build in one generation, divide development into phases. Complete each phase, preserve the working code, and continue from the existing implementation rather than restarting.
+
+---
+
+# FINAL DESIGN GOAL
+
+The final application should look and feel like a premium esports platform from the year 2090.
+
+It should be:
+- Futuristic.
+- Cinematic.
+- Fully responsive.
+- Visually stunning.
+- Smoothly animated.
+- Secure.
+- Fast.
+- Easy to use.
+- Professionally structured.
+- Ready for real Firebase integration and deployment after configuration and testing.
+
+Build something that makes a user say:
+
+**"This doesn't look like an ordinary tournament app. This looks like the future of esports."**
+
+App Brand: SK TOURNAMENTS
+
+Primary Currency: NOVA COIN
+
+Admin Email: maazwali35@gmail.com
+
+Initial JazzCash Number: 03703540363
+
+Now inspect the supplied project and begin building the complete application according to these requirements. and there also must me a privacy policy and about us in the setting 

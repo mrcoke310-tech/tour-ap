@@ -1,0 +1,731 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         'email' in request.auth.token &&
+         request.auth.token.email == 'maazwali35@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function optStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function optInt(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.referralCode is string && data.referralCode.size() >= 4 && data.referralCode.size() <= 20 &&
+             data.accountStatus in ['active', 'suspended', 'banned'] &&
+             data.novaCoins is int && data.novaCoins >= 0 && data.novaCoins <= 100000000 &&
+             data.diamonds is int && data.diamonds >= 0 && data.diamonds <= 100000000 &&
+             data.winningBalance is int && data.winningBalance >= 0 && data.winningBalance <= 100000000 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+             (!('freeFireUid' in data) || (data.freeFireUid is string && data.freeFireUid.size() <= 30)) &&
+             (!('freeFireIgn' in data) || (data.freeFireIgn is string && data.freeFireIgn.size() <= 40)) &&
+             (!('avatarUri' in data) || (data.avatarUri is string && data.avatarUri.size() <= 600)) &&
+             (!('playerIdCode' in data) || (data.playerIdCode is string && data.playerIdCode.size() <= 20)) &&
+             (!('referredBy' in data) || (data.referredBy is string && data.referredBy.size() <= 40)) &&
+             (!('lastWarningMessage' in data) || (data.lastWarningMessage is string && data.lastWarningMessage.size() <= 500)) &&
+             (!('warningCount' in data) || (data.warningCount is int && data.warningCount >= 0 && data.warningCount <= 1000)) &&
+             (!('vipActive' in data) || data.vipActive is bool) &&
+             (!('vipDiscountPercent' in data) || (data.vipDiscountPercent is int && data.vipDiscountPercent >= 0 && data.vipDiscountPercent <= 90)) &&
+             optStr(data, 'latestWinnerTitle', 120) &&
+             (!('winnerTitles' in data) || (data.winnerTitles is list && data.winnerTitles.size() <= 50)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
+             optStr(data, 'avatarUri', 600) &&
+             (!('vipActive' in data) || data.vipActive is bool) &&
+             optInt(data, 'fCoins', 0, 100000000) &&
+             data.totalWinnings is int && data.totalWinnings >= 0 &&
+             data.totalWins is int && data.totalWins >= 0 &&
+             data.totalKills is int && data.totalKills >= 0 &&
+             data.totalPoints is int && data.totalPoints >= 0 &&
+             optStr(data, 'period', 20) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTournament(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.gameName is string && data.gameName.size() >= 2 && data.gameName.size() <= 40 &&
+             data.gameMode is string && data.gameMode.size() >= 2 && data.gameMode.size() <= 40 &&
+             data.mapName is string && data.mapName.size() >= 2 && data.mapName.size() <= 40 &&
+             data.teamSizeType in ['SOLO', 'DUO', 'SQUAD'] &&
+             data.entryCurrency in ['DIAMONDS', 'NOVA_COIN'] &&
+             data.entryFee is int && data.entryFee >= 0 && data.entryFee <= 1000000 &&
+             data.prizePool is int && data.prizePool >= 0 && data.prizePool <= 100000000 &&
+             optInt(data, 'perKillReward', 0, 1000000) &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 500 &&
+             data.joinedPlayers is int && data.joinedPlayers >= 0 && data.joinedPlayers <= data.maxPlayers &&
+             optStr(data, 'matchDate', 30) &&
+             optStr(data, 'matchTime', 30) &&
+             optInt(data, 'matchTimestampMillis', 0, 9999999999999) &&
+             data.status in ['UPCOMING', 'REGISTRATION_OPEN', 'ALMOST_FULL', 'FULL', 'LIVE', 'COMPLETED', 'CANCELLED'] &&
+             optStr(data, 'rules', 4000) &&
+             (!('vipOnly' in data) || data.vipOnly is bool) &&
+             optInt(data, 'vipDiscountPercent', 0, 90) &&
+             optStr(data, 'thumbnailKey', 60) &&
+             optStr(data, 'winnerUserId', 128) &&
+             optStr(data, 'winnerIgn', 40) &&
+             optStr(data, 'winnerTitle', 120) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidParticipant(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.tournamentId is string && isValidId(data.tournamentId) &&
+             data.freeFireUid is string && data.freeFireUid.size() >= 4 && data.freeFireUid.size() <= 30 &&
+             data.freeFireIgn is string && data.freeFireIgn.size() >= 2 && data.freeFireIgn.size() <= 40 &&
+             optStr(data, 'teamName', 50) &&
+             (!('teammates' in data) || (data.teammates is list && data.teammates.size() <= 6 && (data.teammates.size() == 0 || data.teammates[0] is string))) &&
+             data.feePaid is int && data.feePaid >= 0 &&
+             data.currencyUsed in ['DIAMONDS', 'NOVA_COIN'] &&
+             data.status in ['REGISTERED', 'REMOVED'] &&
+             optStr(data, 'removalReason', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoomSecret(data) {
+      return data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 60 &&
+             data.roomPassword is string && data.roomPassword.size() >= 1 && data.roomPassword.size() <= 60 &&
+             optStr(data, 'openingTime', 40) &&
+             optStr(data, 'startTime', 40) &&
+             optStr(data, 'instructions', 1000) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDiamondRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
+             data.paymentMethod is string && data.paymentMethod.size() >= 2 && data.paymentMethod.size() <= 40 &&
+             optStr(data, 'jazzCashNumberUsed', 30) &&
+             optStr(data, 'accountHolderNameUsed', 80) &&
+             data.amountDiamonds is int && data.amountDiamonds >= 10 && data.amountDiamonds <= 1000000 &&
+             optInt(data, 'amountPkr', 0, 10000000) &&
+             data.transactionRef is string && data.transactionRef.size() >= 4 && data.transactionRef.size() <= 80 &&
+             optStr(data, 'proofNote', 300) &&
+             data.proofImageUri is string && data.proofImageUri.size() >= 5 && data.proofImageUri.size() <= 450000 &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             optStr(data, 'rejectionReason', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWithdrawal(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
+             data.amount is int && data.amount >= 50 && data.amount <= 10000000 &&
+             (!('sourceCurrency' in data) || data.sourceCurrency in ['WINNINGS', 'NOVA_COIN']) &&
+             data.paymentMethod is string && data.paymentMethod.size() >= 2 && data.paymentMethod.size() <= 40 &&
+             data.accountHolderName is string && data.accountHolderName.size() >= 2 && data.accountHolderName.size() <= 80 &&
+             data.accountNumber is string && data.accountNumber.size() >= 5 && data.accountNumber.size() <= 40 &&
+             optStr(data, 'accountDetails', 300) &&
+             data.status in ['PENDING', 'APPROVED', 'PROCESSING', 'PAID', 'REJECTED'] &&
+             optStr(data, 'paymentReference', 80) &&
+             optStr(data, 'rejectionReason', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.txCode is string && data.txCode.size() >= 4 && data.txCode.size() <= 40 &&
+             data.txType in ['DIAMOND_DEPOSIT', 'TOURNAMENT_ENTRY', 'WINNING_REWARD', 'NOVA_REWARD', 'NOVA_SPEND', 'REFUND', 'WITHDRAWAL', 'WITHDRAWAL_REQUEST', 'ADMIN_ADJUSTMENT', 'DAILY_REWARD', 'COUPON_REWARD', 'REFERRAL_BONUS'] &&
+             data.currency in ['DIAMONDS', 'NOVA_COIN', 'WINNINGS'] &&
+             data.amount is int && data.amount >= 0 && data.amount <= 100000000 &&
+             data.previousBalance is int && data.previousBalance >= 0 &&
+             data.newBalance is int && data.newBalance >= 0 &&
+             data.status in ['COMPLETED', 'PENDING', 'REJECTED', 'REFUNDED'] &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 300 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCoinLedger(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.entryType in ['DAILY_REWARD', 'COUPON_REWARD', 'REFERRAL_BONUS', 'TOURNAMENT_ENTRY', 'TOURNAMENT_PRIZE', 'WITHDRAWAL_REQUEST', 'ADMIN_CREDIT', 'ADMIN_DEBIT', 'REFUND'] &&
+             data.delta is int && data.delta >= -10000000 && data.delta <= 10000000 &&
+             data.balanceAfter is int && data.balanceAfter >= 0 &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 300 &&
+             optStr(data, 'referenceId', 128) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCoupon(data) {
+      return data.code is string && data.code.size() >= 3 && data.code.size() <= 30 &&
+             data.rewardType in ['NOVA_COIN', 'DIAMONDS', 'VIP', 'DISCOUNT'] &&
+             data.rewardAmount is int && data.rewardAmount >= 1 && data.rewardAmount <= 1000000 &&
+             optInt(data, 'vipDays', 0, 3650) &&
+             optInt(data, 'expiryMillis', 0, 9999999999999) &&
+             data.usageLimit is int && data.usageLimit >= 1 && data.usageLimit <= 1000000 &&
+             data.usedCount is int && data.usedCount >= 0 && data.usedCount <= data.usageLimit &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCouponRedemption(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.couponId is string && isValidId(data.couponId) &&
+             data.couponCode is string && data.couponCode.size() >= 3 && data.couponCode.size() <= 30 &&
+             data.rewardType in ['NOVA_COIN', 'DIAMONDS', 'VIP', 'DISCOUNT'] &&
+             data.rewardAmount is int && data.rewardAmount >= 1 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidReferral(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.referrerUid is string && data.referrerUid.size() >= 1 && data.referrerUid.size() <= 128 &&
+             data.referrerUid != data.userId &&
+             data.referralCodeUsed is string && data.referralCodeUsed.size() >= 4 && data.referralCodeUsed.size() <= 20 &&
+             data.bonusAwarded == 5 &&
+             (!('referrerCredited' in data) || data.referrerCredited is bool) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidMatchResult(data) {
+      return data.tournamentId is string && isValidId(data.tournamentId) &&
+             data.tournamentTitle is string && data.tournamentTitle.size() >= 2 && data.tournamentTitle.size() <= 100 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.freeFireIgn is string && data.freeFireIgn.size() >= 1 && data.freeFireIgn.size() <= 40 &&
+             data.placement is int && data.placement >= 1 && data.placement <= 500 &&
+             data.kills is int && data.kills >= 0 && data.kills <= 200 &&
+             data.pointsEarned is int && data.pointsEarned >= 0 && data.pointsEarned <= 1000000 &&
+             data.winningAmount is int && data.winningAmount >= 0 && data.winningAmount <= 100000000 &&
+             data.published is bool &&
+             data.payoutCredited is bool &&
+             optStr(data, 'resultNote', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 500 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 40 &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             optStr(data, 'userEmail', 160) &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
+             data.ticketCode is string && data.ticketCode.size() >= 4 && data.ticketCode.size() <= 30 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 2000 &&
+             optStr(data, 'screenshotUri', 600) &&
+             optStr(data, 'relatedTournamentId', 128) &&
+             optStr(data, 'relatedTransactionId', 128) &&
+             data.status in ['OPEN', 'IN_REVIEW', 'WAITING_FOR_USER', 'RESOLVED', 'CLOSED'] &&
+             optStr(data, 'internalAdminNote', 1000) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSupportMessage(data) {
+      return data.ticketId is string && isValidId(data.ticketId) &&
+             data.ticketOwnerId is string && data.ticketOwnerId.size() >= 1 && data.ticketOwnerId.size() <= 128 &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.senderRole in ['USER', 'ADMIN'] &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1500 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidEvent(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() >= 3 && data.description.size() <= 2000 &&
+             optStr(data, 'bannerKey', 60) &&
+             data.startDate is string && data.startDate.size() >= 2 && data.startDate.size() <= 40 &&
+             data.endDate is string && data.endDate.size() >= 2 && data.endDate.size() <= 40 &&
+             optStr(data, 'instructions', 1000) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNews(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 3 && data.body.size() <= 2500 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 40 &&
+             data.important is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdvertisement(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+             optStr(data, 'subtitle', 200) &&
+             optStr(data, 'destinationUrl', 500) &&
+             optStr(data, 'bannerKey', 60) &&
+             data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 1000 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPaymentSettings(data) {
+      return data.jazzCashNumber is string && data.jazzCashNumber.size() >= 7 && data.jazzCashNumber.size() <= 30 &&
+             data.jazzCashAccountName is string && data.jazzCashAccountName.size() >= 2 && data.jazzCashAccountName.size() <= 80 &&
+             data.jazzCashEnabled is bool &&
+             data.paymentInstructions is string && data.paymentInstructions.size() >= 3 && data.paymentInstructions.size() <= 1500 &&
+             (!('supportedDepositMethods' in data) || (data.supportedDepositMethods is list && data.supportedDepositMethods.size() <= 10)) &&
+             (!('supportedWithdrawalMethods' in data) || (data.supportedWithdrawalMethods is list && data.supportedWithdrawalMethods.size() <= 10)) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppSettings(data) {
+      return data.appName is string && data.appName.size() >= 2 && data.appName.size() <= 60 &&
+             optStr(data, 'supportEmail', 160) &&
+             data.referralBonus is int && data.referralBonus >= 0 && data.referralBonus <= 500 &&
+             data.vipDiscountPercent is int && data.vipDiscountPercent >= 0 && data.vipDiscountPercent <= 90 &&
+             (!('dailyRewards' in data) || (data.dailyRewards is list && data.dailyRewards.size() <= 7)) &&
+             data.maintenanceMode is bool &&
+             optStr(data, 'announcementBanner', 400) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.adminUid is string && data.adminUid == request.auth.uid &&
+             data.adminEmail is string && data.adminEmail.size() >= 3 && data.adminEmail.size() <= 160 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+             data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 60 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 500 &&
+             optStr(data, 'details', 1000) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, write: if false;
+    }
+
+    function isValidUserSelfUpdate(userId) {
+      let inc = request.resource.data;
+      let ext = resource.data;
+      let changed = inc.diff(ext).affectedKeys();
+      return isOwner(userId) && ext.accountStatus == 'active' && (
+        // Action 1: Profile Edit
+        changed.hasOnly(['username', 'fullName', 'phone', 'freeFireUid', 'freeFireIgn', 'avatarUri', 'updatedAt']) ||
+        // Action 2: Tournament Entry Fee Deduction (spend only, never increase)
+        (changed.hasOnly(['diamonds', 'novaCoins', 'updatedAt']) &&
+         inc.diamonds <= ext.diamonds &&
+         inc.novaCoins <= ext.novaCoins) ||
+        // Action 3: Withdrawal Reservation (deduct winningBalance or F Coins / novaCoins)
+        (changed.hasOnly(['winningBalance', 'novaCoins', 'updatedAt']) &&
+         inc.winningBalance <= ext.winningBalance &&
+         inc.novaCoins <= ext.novaCoins &&
+         (inc.winningBalance < ext.winningBalance || inc.novaCoins < ext.novaCoins)) ||
+        // Action 5: Verified Non-VIP Coupon Redemption
+        (changed.hasOnly(['novaCoins', 'diamonds', 'lastCouponId', 'updatedAt']) &&
+         'lastCouponId' in inc &&
+         isValidId(inc.lastCouponId) &&
+         inc.novaCoins <= ext.novaCoins + 100000 &&
+         inc.diamonds <= ext.diamonds + 100000 &&
+         exists(/databases/$(database)/documents/coupons/$(inc.lastCouponId)) &&
+         get(/databases/$(database)/documents/coupons/$(inc.lastCouponId)).data.active == true &&
+         get(/databases/$(database)/documents/coupons/$(inc.lastCouponId)).data.rewardType != 'VIP' &&
+         !exists(/databases/$(database)/documents/coupon_redemptions/$(inc.lastCouponId + '_' + userId)) &&
+         existsAfter(/databases/$(database)/documents/coupon_redemptions/$(inc.lastCouponId + '_' + userId))) ||
+        // Action 6: One-time Referral Claim (5 Diamonds, single-use referral code)
+        (changed.hasOnly(['referredBy', 'diamonds', 'updatedAt']) &&
+         ext.referredBy == '' &&
+         inc.referredBy != '' &&
+         inc.diamonds == ext.diamonds + 5 &&
+         !exists(/databases/$(database)/documents/referrals/$(userId)) &&
+         existsAfter(/databases/$(database)/documents/referrals/$(userId))) ||
+        // Action 7: Referrer Bonus Claim (5 Diamonds, one-time)
+        (changed.hasOnly(['diamonds', 'lastCouponId', 'updatedAt']) &&
+         'lastCouponId' in inc &&
+         isValidId(inc.lastCouponId) &&
+         inc.diamonds == ext.diamonds + 5 &&
+         exists(/databases/$(database)/documents/referrals/$(inc.lastCouponId)) &&
+         get(/databases/$(database)/documents/referrals/$(inc.lastCouponId)).data.referrerUid == userId &&
+         !exists(/databases/$(database)/documents/transactions/$( 'tx_refclaim_' + inc.lastCouponId )) &&
+         existsAfter(/databases/$(database)/documents/transactions/$( 'tx_refclaim_' + inc.lastCouponId ))) ||
+        // Action 8: One-time Player ID Code Backfill
+        (changed.hasOnly(['playerIdCode', 'updatedAt']) &&
+         (!('playerIdCode' in ext) || ext.playerIdCode == '') &&
+         inc.playerIdCode is string &&
+         inc.playerIdCode.size() >= 6 &&
+         inc.playerIdCode.size() <= 20)
+      );
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().accountStatus == 'active' &&
+                       incoming().novaCoins == 0 &&
+                       incoming().diamonds == 0 &&
+                       incoming().winningBalance == 0 &&
+                       (!('vipActive' in incoming()) || incoming().vipActive == false) &&
+                       (!('vipDiscountPercent' in incoming()) || incoming().vipDiscountPercent == 0) &&
+                       (!('warningCount' in incoming()) || incoming().warningCount == 0) &&
+                       (!('lastWarningMessage' in incoming()) || incoming().lastWarningMessage == '') &&
+                       (!('totalWins' in incoming()) || incoming().totalWins == 0) &&
+                       (!('totalKills' in incoming()) || incoming().totalKills == 0) &&
+                       (!('totalWinnings' in incoming()) || incoming().totalWinnings == 0) &&
+                       (!('totalPoints' in incoming()) || incoming().totalPoints == 0) &&
+                       (!('dailyStreak' in incoming()) || incoming().dailyStreak == 0) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() || isValidUserSelfUpdate(userId));
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /leaderboard_public/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(userId) && isValidLeaderboardEntry(incoming()) && (
+        isAdmin() ||
+        (isOwner(userId) &&
+         incoming().userId == request.auth.uid &&
+         incoming().totalWinnings == 0 &&
+         incoming().totalWins == 0 &&
+         incoming().totalKills == 0 &&
+         incoming().totalPoints == 0 &&
+         (!('fCoins' in incoming()) || incoming().fCoins == 0) &&
+         (!('vipActive' in incoming()) || incoming().vipActive == false))
+      );
+      allow update: if isValidId(userId) && isValidLeaderboardEntry(incoming()) && (
+        isAdmin() ||
+        (isOwner(userId) &&
+         incoming().userId == existing().userId &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['username', 'avatarUri', 'fCoins', 'updatedAt']) &&
+         incoming().fCoins == getAfter(/databases/$(database)/documents/users/$(userId)).data.novaCoins)
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /tournaments/{tournamentId} {
+      allow get: if isValidId(tournamentId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(tournamentId) && isAdmin() && isValidTournament(incoming());
+      allow update: if isValidId(tournamentId) && isValidTournament(incoming()) && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (isSignedIn() &&
+         existing().status in ['UPCOMING', 'REGISTRATION_OPEN', 'ALMOST_FULL'] &&
+         incoming().joinedPlayers == existing().joinedPlayers + 1 &&
+         incoming().joinedPlayers <= existing().maxPlayers &&
+         existsAfter(/databases/$(database)/documents/tournaments/$(tournamentId)/participants/$(request.auth.uid)) &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['joinedPlayers', 'status', 'updatedAt']))
+      );
+      allow delete: if isValidId(tournamentId) && isAdmin();
+
+      match /participants/{participantId} {
+        allow get: if isValidId(tournamentId) && isValidId(participantId) && isSignedIn() && (request.auth.uid == participantId || resource.data.userId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+        allow create: if isValidId(tournamentId) && isValidId(participantId) && isValidParticipant(incoming()) && (
+          isAdmin() ||
+          (isOwner(participantId) &&
+           incoming().userId == request.auth.uid &&
+           incoming().tournamentId == tournamentId &&
+           incoming().status == 'REGISTERED')
+        );
+        allow update: if isValidId(tournamentId) && isValidId(participantId) && isAdmin() && isValidParticipant(incoming());
+        allow delete: if isValidId(tournamentId) && isValidId(participantId) && isAdmin();
+      }
+
+      match /room_secrets/{secretId} {
+        allow get: if isValidId(tournamentId) && isValidId(secretId) && (
+          isAdmin() ||
+          (isSignedIn() &&
+           exists(/databases/$(database)/documents/tournaments/$(tournamentId)/participants/$(request.auth.uid)) &&
+           get(/databases/$(database)/documents/tournaments/$(tournamentId)/participants/$(request.auth.uid)).data.status == 'REGISTERED')
+        );
+        allow list: if isAdmin();
+        allow create, update: if isValidId(tournamentId) && isValidId(secretId) && isAdmin() && isValidRoomSecret(incoming());
+        allow delete: if isValidId(tournamentId) && isValidId(secretId) && isAdmin();
+      }
+    }
+
+    match /diamond_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId) && isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       isValidDiamondRequest(incoming());
+      allow update: if isValidId(requestId) && isAdmin() &&
+                       existing().status == 'PENDING' &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidDiamondRequest(incoming());
+      allow delete: if isValidId(requestId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(withdrawalId) && isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       isValidWithdrawal(incoming());
+      allow update: if isValidId(withdrawalId) && isAdmin() &&
+                       existing().status != 'PAID' &&
+                       existing().status != 'REJECTED' &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidWithdrawal(incoming());
+      allow delete: if isValidId(withdrawalId) && isAdmin();
+    }
+
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(txId) && isSignedIn() && isValidTransaction(incoming()) && (
+        isAdmin() ||
+        (incoming().userId == request.auth.uid &&
+         incoming().txType in ['TOURNAMENT_ENTRY', 'WITHDRAWAL_REQUEST', 'DAILY_REWARD', 'COUPON_REWARD', 'REFERRAL_BONUS'])
+      );
+      allow update, delete: if false;
+    }
+
+    match /coin_ledger/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(entryId) && isSignedIn() && isValidCoinLedger(incoming()) && (
+        isAdmin() ||
+        (incoming().userId == request.auth.uid &&
+         incoming().entryType in ['DAILY_REWARD', 'COUPON_REWARD', 'REFERRAL_BONUS', 'TOURNAMENT_ENTRY', 'WITHDRAWAL_REQUEST'])
+      );
+      allow update, delete: if false;
+    }
+
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(couponId) && isAdmin() && isValidCoupon(incoming());
+      allow update: if isValidId(couponId) && isValidCoupon(incoming()) && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (isSignedIn() &&
+         existing().active == true &&
+         incoming().usedCount == existing().usedCount + 1 &&
+         incoming().usedCount <= existing().usageLimit &&
+         existsAfter(/databases/$(database)/documents/coupon_redemptions/$(couponId + '_' + request.auth.uid)) &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt']))
+      );
+      allow delete: if isValidId(couponId) && isAdmin();
+    }
+
+    match /coupon_redemptions/{redemptionId} {
+      allow get: if isValidId(redemptionId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(redemptionId) && isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       redemptionId == (incoming().couponId + '_' + request.auth.uid) &&
+                       isValidCouponRedemption(incoming());
+      allow update, delete: if false;
+    }
+
+    match /referrals/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || resource.data.referrerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.referrerUid == request.auth.uid || resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(userId) && isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       isValidReferral(incoming());
+      allow update: if isValidId(userId) && isSignedIn() &&
+                       (isAdmin() ||
+                        (existing().referrerUid == request.auth.uid &&
+                         existing().referrerCredited == false &&
+                         incoming().referrerCredited == true &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['referrerCredited'])));
+      allow delete: if false;
+    }
+
+    match /referral_codes/{code} {
+      allow get: if isValidId(code) && isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isValidId(code) && isSignedIn() &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().code == code &&
+                       incoming().ownerUsername is string &&
+                       incoming().ownerUsername.size() <= 40 &&
+                       (!('used' in incoming()) || incoming().used == false) &&
+                       (!('usedByUid' in incoming()) || incoming().usedByUid == '') &&
+                       isValidTimestamp(incoming().createdAt);
+      allow update: if isValidId(code) && isSignedIn() && (
+                       isAdmin() ||
+                       (existing().ownerUid != request.auth.uid &&
+                        (!('used' in existing()) || existing().used == false) &&
+                        incoming().used == true &&
+                        incoming().usedByUid == request.auth.uid &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['used', 'usedByUid']) &&
+                        existsAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)))
+                     );
+      allow delete: if isValidId(code) && isAdmin();
+    }
+
+    match /player_ids/{code} {
+      allow get: if isValidId(code) && isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isValidId(code) && isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().code == code &&
+                       incoming().username is string &&
+                       incoming().username.size() <= 40 &&
+                       isValidTimestamp(incoming().createdAt);
+      allow update, delete: if isValidId(code) && isAdmin();
+    }
+
+    match /match_results/{resultId} {
+      allow get: if isValidId(resultId) && isSignedIn() && (resource.data.published == true || resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update: if isValidId(resultId) && isAdmin() && isValidMatchResult(incoming());
+      allow delete: if isValidId(resultId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) && (isAdmin() || incoming().userId == request.auth.uid);
+      allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) && (
+        isAdmin() ||
+        (resource.data.userId == request.auth.uid &&
+         incoming().userId == existing().userId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+      );
+      allow delete: if isValidId(notificationId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(ticketId) && isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       isValidSupportTicket(incoming());
+      allow update: if isValidId(ticketId) && isValidSupportTicket(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (resource.data.userId == request.auth.uid &&
+         existing().status != 'CLOSED' &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']))
+      );
+      allow delete: if isValidId(ticketId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(ticketId) && isValidId(messageId) && isSignedIn() && (resource.data.ticketOwnerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && (resource.data.ticketOwnerId == request.auth.uid || isAdmin());
+        allow create: if isValidId(ticketId) && isValidId(messageId) && isSignedIn() && isValidSupportMessage(incoming()) && (
+          isAdmin() ||
+          (incoming().senderId == request.auth.uid &&
+           incoming().senderRole == 'USER' &&
+           incoming().ticketOwnerId == request.auth.uid &&
+           incoming().ticketId == ticketId &&
+           exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+           get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.userId == request.auth.uid)
+        );
+        allow update, delete: if false;
+      }
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(eventId) && isAdmin() && isValidEvent(incoming());
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    match /news/{newsId} {
+      allow get: if isValidId(newsId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(newsId) && isAdmin() && isValidNews(incoming());
+      allow delete: if isValidId(newsId) && isAdmin();
+    }
+
+    match /advertisements/{adId} {
+      allow get: if isValidId(adId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(adId) && isAdmin() && isValidAdvertisement(incoming());
+      allow delete: if isValidId(adId) && isAdmin();
+    }
+
+    match /payment_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidPaymentSettings(incoming());
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidAppSettings(incoming());
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

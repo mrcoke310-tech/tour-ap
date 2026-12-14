@@ -1,0 +1,540 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account, Free Fire identity, Nova Coin/Diamond/Winning balances, VIP status, and tournament stats.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "freeFireUid": { "type": "string" },
+        "freeFireIgn": { "type": "string" },
+        "avatarUri": { "type": "string" },
+        "playerIdCode": { "type": "string" },
+        "referralCode": { "type": "string" },
+        "referredBy": { "type": "string" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended", "banned"] },
+        "lastWarningMessage": { "type": "string" },
+        "warningCount": { "type": "integer" },
+        "vipActive": { "type": "boolean" },
+        "vipExpiryMillis": { "type": "integer" },
+        "vipDiscountPercent": { "type": "integer" },
+        "novaCoins": { "type": "integer" },
+        "diamonds": { "type": "integer" },
+        "winningBalance": { "type": "integer" },
+        "totalWins": { "type": "integer" },
+        "totalKills": { "type": "integer" },
+        "totalWinnings": { "type": "integer" },
+        "totalPoints": { "type": "integer" },
+        "dailyStreak": { "type": "integer" },
+        "lastDailyClaimDay": { "type": "integer" },
+        "lastCouponId": { "type": "string" },
+        "latestWinnerTitle": { "type": "string" },
+        "winnerTitles": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "fullName", "email", "referralCode", "accountStatus", "novaCoins", "diamonds", "winningBalance", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII player ranking entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarUri": { "type": "string" },
+        "vipActive": { "type": "boolean" },
+        "fCoins": { "type": "integer" },
+        "totalWinnings": { "type": "integer" },
+        "totalWins": { "type": "integer" },
+        "totalKills": { "type": "integer" },
+        "totalPoints": { "type": "integer" },
+        "period": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "totalWinnings", "totalWins", "totalKills", "totalPoints", "updatedAt"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Free Fire tournament listing.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "gameName": { "type": "string" },
+        "gameMode": { "type": "string" },
+        "mapName": { "type": "string" },
+        "teamSizeType": { "type": "string", "enum": ["SOLO", "DUO", "SQUAD"] },
+        "entryCurrency": { "type": "string", "enum": ["DIAMONDS", "NOVA_COIN"] },
+        "entryFee": { "type": "integer" },
+        "prizePool": { "type": "integer" },
+        "perKillReward": { "type": "integer" },
+        "maxPlayers": { "type": "integer" },
+        "joinedPlayers": { "type": "integer" },
+        "matchDate": { "type": "string" },
+        "matchTime": { "type": "string" },
+        "matchTimestampMillis": { "type": "integer" },
+        "status": { "type": "string", "enum": ["UPCOMING", "REGISTRATION_OPEN", "ALMOST_FULL", "FULL", "LIVE", "COMPLETED", "CANCELLED"] },
+        "rules": { "type": "string" },
+        "vipOnly": { "type": "boolean" },
+        "vipDiscountPercent": { "type": "integer" },
+        "thumbnailKey": { "type": "string" },
+        "winnerUserId": { "type": "string" },
+        "winnerIgn": { "type": "string" },
+        "winnerTitle": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "gameName", "gameMode", "mapName", "teamSizeType", "entryCurrency", "entryFee", "prizePool", "maxPlayers", "joinedPlayers", "status", "createdAt", "updatedAt"]
+    },
+    "TournamentParticipant": {
+      "title": "TournamentParticipant",
+      "description": "Registered participant or team entry inside a tournament.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "tournamentId": { "type": "string" },
+        "freeFireUid": { "type": "string" },
+        "freeFireIgn": { "type": "string" },
+        "teamName": { "type": "string" },
+        "teammates": { "type": "array" },
+        "feePaid": { "type": "integer" },
+        "currencyUsed": { "type": "string" },
+        "status": { "type": "string", "enum": ["REGISTERED", "REMOVED"] },
+        "removalReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "tournamentId", "freeFireUid", "freeFireIgn", "feePaid", "currencyUsed", "status", "createdAt", "updatedAt"]
+    },
+    "RoomSecret": {
+      "title": "RoomSecret",
+      "description": "Match room ID and password visible only to registered participants and admin.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "roomPassword": { "type": "string" },
+        "openingTime": { "type": "string" },
+        "startTime": { "type": "string" },
+        "instructions": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "roomPassword", "updatedAt"]
+    },
+    "DiamondRequest": {
+      "title": "DiamondRequest",
+      "description": "JazzCash deposit request awaiting admin verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "jazzCashNumberUsed": { "type": "string" },
+        "accountHolderNameUsed": { "type": "string" },
+        "amountDiamonds": { "type": "integer" },
+        "amountPkr": { "type": "integer" },
+        "transactionRef": { "type": "string" },
+        "proofNote": { "type": "string" },
+        "proofImageUri": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "rejectionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "paymentMethod", "amountDiamonds", "transactionRef", "status", "createdAt", "updatedAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Winning balance withdrawal request.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "amount": { "type": "integer" },
+        "sourceCurrency": { "type": "string", "enum": ["WINNINGS", "NOVA_COIN"] },
+        "paymentMethod": { "type": "string" },
+        "accountHolderName": { "type": "string" },
+        "accountNumber": { "type": "string" },
+        "accountDetails": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "PROCESSING", "PAID", "REJECTED"] },
+        "paymentReference": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "amount", "paymentMethod", "accountHolderName", "accountNumber", "status", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable transaction ledger record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "txCode": { "type": "string" },
+        "txType": { "type": "string" },
+        "currency": { "type": "string" },
+        "amount": { "type": "integer" },
+        "previousBalance": { "type": "integer" },
+        "newBalance": { "type": "integer" },
+        "status": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "txCode", "txType", "currency", "amount", "previousBalance", "newBalance", "status", "description", "createdAt"]
+    },
+    "CoinLedgerEntry": {
+      "title": "CoinLedgerEntry",
+      "description": "Immutable Nova Coin ledger record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entryType": { "type": "string" },
+        "delta": { "type": "integer" },
+        "balanceAfter": { "type": "integer" },
+        "description": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "entryType", "delta", "balanceAfter", "description", "createdAt"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Redeemable coupon code configured by admin.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "rewardType": { "type": "string", "enum": ["NOVA_COIN", "DIAMONDS", "VIP", "DISCOUNT"] },
+        "rewardAmount": { "type": "integer" },
+        "vipDays": { "type": "integer" },
+        "expiryMillis": { "type": "integer" },
+        "usageLimit": { "type": "integer" },
+        "usedCount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "rewardType", "rewardAmount", "usageLimit", "usedCount", "active", "createdAt", "updatedAt"]
+    },
+    "CouponRedemption": {
+      "title": "CouponRedemption",
+      "description": "Tracks one-time coupon redemptions per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "couponId": { "type": "string" },
+        "couponCode": { "type": "string" },
+        "rewardType": { "type": "string" },
+        "rewardAmount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "couponId", "couponCode", "rewardType", "rewardAmount", "createdAt"]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "Tracks referral bonus claims per referred user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "referrerUid": { "type": "string" },
+        "referralCodeUsed": { "type": "string" },
+        "bonusAwarded": { "type": "integer" },
+        "referrerCredited": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "referrerUid", "referralCodeUsed", "bonusAwarded", "createdAt"]
+    },
+    "ReferralCodeMapping": {
+      "title": "ReferralCodeMapping",
+      "description": "Public single-use lookup mapping a referral code to its owner UID and usage state.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerUsername": { "type": "string" },
+        "used": { "type": "boolean" },
+        "usedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerUid", "ownerUsername", "used", "createdAt"]
+    },
+    "PlayerIdMapping": {
+      "title": "PlayerIdMapping",
+      "description": "Unique MZ-prefixed Player ID lookup for admin VIP/warning/ban actions.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "userId", "username", "createdAt"]
+    },
+    "MatchResult": {
+      "title": "MatchResult",
+      "description": "Verified tournament placement, kills, points, and payout.",
+      "type": "object",
+      "properties": {
+        "tournamentId": { "type": "string" },
+        "tournamentTitle": { "type": "string" },
+        "userId": { "type": "string" },
+        "freeFireIgn": { "type": "string" },
+        "placement": { "type": "integer" },
+        "kills": { "type": "integer" },
+        "pointsEarned": { "type": "integer" },
+        "winningAmount": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "payoutCredited": { "type": "boolean" },
+        "resultNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tournamentId", "tournamentTitle", "userId", "freeFireIgn", "placement", "kills", "pointsEarned", "winningAmount", "published", "payoutCredited", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User in-app notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "category", "read", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Report a Problem support ticket.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "username": { "type": "string" },
+        "ticketCode": { "type": "string" },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "screenshotUri": { "type": "string" },
+        "relatedTournamentId": { "type": "string" },
+        "relatedTransactionId": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_REVIEW", "WAITING_FOR_USER", "RESOLVED", "CLOSED"] },
+        "internalAdminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "ticketCode", "category", "title", "description", "status", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Message inside a support ticket.",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string" },
+        "ticketOwnerId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["USER", "ADMIN"] },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketId", "ticketOwnerId", "senderId", "senderName", "senderRole", "message", "createdAt"]
+    },
+    "EventItem": {
+      "title": "EventItem",
+      "description": "Special esports event.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "bannerKey": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "instructions": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "startDate", "endDate", "active", "createdAt", "updatedAt"]
+    },
+    "NewsItem": {
+      "title": "NewsItem",
+      "description": "Announcement or news item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string" },
+        "important": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "important", "createdAt", "updatedAt"]
+    },
+    "Advertisement": {
+      "title": "Advertisement",
+      "description": "Promotional banner.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "destinationUrl": { "type": "string" },
+        "bannerKey": { "type": "string" },
+        "displayOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "displayOrder", "active", "createdAt", "updatedAt"]
+    },
+    "PaymentSettings": {
+      "title": "PaymentSettings",
+      "description": "Dynamic JazzCash and deposit/withdrawal settings managed by admin.",
+      "type": "object",
+      "properties": {
+        "jazzCashNumber": { "type": "string" },
+        "jazzCashAccountName": { "type": "string" },
+        "jazzCashEnabled": { "type": "boolean" },
+        "paymentInstructions": { "type": "string" },
+        "supportedDepositMethods": { "type": "array" },
+        "supportedWithdrawalMethods": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["jazzCashNumber", "jazzCashAccountName", "jazzCashEnabled", "paymentInstructions", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global platform configuration managed by admin.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string" },
+        "supportEmail": { "type": "string" },
+        "referralBonus": { "type": "integer" },
+        "vipDiscountPercent": { "type": "integer" },
+        "dailyRewards": { "type": "array" },
+        "maintenanceMode": { "type": "boolean" },
+        "announcementBanner": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appName", "referralBonus", "vipDiscountPercent", "maintenanceMode", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable admin action audit log.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "action", "targetType", "targetId", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account documents."
+    },
+    "/leaderboard_public/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public player leaderboard stats without PII."
+    },
+    "/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/Tournament" },
+      "description": "Free Fire tournaments."
+    },
+    "/tournaments/{tournamentId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/TournamentParticipant" },
+      "description": "Registered participants inside each tournament."
+    },
+    "/tournaments/{tournamentId}/room_secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/RoomSecret" },
+      "description": "Protected room credentials visible only to registered participants and admin."
+    },
+    "/diamond_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/DiamondRequest" },
+      "description": "JazzCash diamond deposit requests."
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "Winning balance withdrawal requests."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Immutable financial and currency transaction history."
+    },
+    "/coin_ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/CoinLedgerEntry" },
+      "description": "Immutable Nova Coin ledger."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Redeemable coupon definitions."
+    },
+    "/coupon_redemptions/{redemptionId}": {
+      "schema": { "$ref": "#/entities/CouponRedemption" },
+      "description": "User coupon redemption records."
+    },
+    "/referrals/{userId}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "Referral relationships keyed by referred userId."
+    },
+    "/referral_codes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCodeMapping" },
+      "description": "Single-use referral code lookup table keyed by uppercase referral code."
+    },
+    "/player_ids/{code}": {
+      "schema": { "$ref": "#/entities/PlayerIdMapping" },
+      "description": "Unique MZ Player ID lookup keyed by playerIdCode."
+    },
+    "/match_results/{resultId}": {
+      "schema": { "$ref": "#/entities/MatchResult" },
+      "description": "Verified match results and payouts."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User notifications."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Support tickets for Report a Problem."
+    },
+    "/support_tickets/{ticketId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Conversation messages inside support tickets."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/EventItem" },
+      "description": "Special tournaments and events."
+    },
+    "/news/{newsId}": {
+      "schema": { "$ref": "#/entities/NewsItem" },
+      "description": "News and announcements."
+    },
+    "/advertisements/{adId}": {
+      "schema": { "$ref": "#/entities/Advertisement" },
+      "description": "Promotional banners."
+    },
+    "/payment_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PaymentSettings" },
+      "description": "Dynamic payment configuration including JazzCash number."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global platform configuration."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable audit logs for admin actions."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "SK Tournaments",
+  "description": "Futuristic 2090 Free Fire esports tournament platform with Nova Coin economy, dynamic wallet, VIP membership, leaderboards, support center, and integrated admin panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
