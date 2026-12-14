@@ -88,6 +88,9 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var autoCheckDone by remember { mutableStateOf(false) }
+    val runtimeSha1 = remember(context) { AuthHelper.getAppSigningSha1(context) }
+    val hasWebClientId = remember(context) { AuthHelper.isWebClientConfigured(context) }
+    val sha1Mismatch = runtimeSha1 != null && !runtimeSha1.equals(AuthHelper.REGISTERED_DEBUG_SHA1, ignoreCase = true)
 
     LaunchedEffect(Unit) {
         AuthHelper.attemptAutoSignIn(
@@ -170,7 +173,7 @@ fun AuthScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    FCoin3D(size = 54.dp, animateSpin = true)
+                    FCoin3D(size = 54.dp, animateSpin = false)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "ENTER THE ARENA",
@@ -189,11 +192,39 @@ fun AuthScreen(
 
                 FeatureBulletRow(Icons.Filled.EmojiEvents, "Solo, Duo & Squad Free Fire Tournaments", PremiumGold)
                 Spacer(modifier = Modifier.height(8.dp))
-                FeatureBulletRow(Icons.Filled.Bolt, "Animated Silver F Coin Rewards & Coupon Vault", SilverLight)
+                FeatureBulletRow(Icons.Filled.Bolt, "Silver F Coin Rewards & Coupon Vault", SilverLight)
                 Spacer(modifier = Modifier.height(8.dp))
                 FeatureBulletRow(Icons.Filled.Security, "Protected Room Credentials & JazzCash Wallet", SuccessGreen)
 
                 Spacer(modifier = Modifier.height(22.dp))
+
+                if (!hasWebClientId || sha1Mismatch) {
+                    Surface(
+                        color = PremiumGold.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, PremiumGold.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = if (!hasWebClientId) {
+                                    "Firebase config missing in this APK build (GOOGLE_SERVICES_JSON)."
+                                } else {
+                                    "Signing SHA-1 mismatch in this APK build!"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = PremiumGold
+                            )
+                            Text(
+                                text = "APK SHA-1: ${runtimeSha1 ?: "unknown"}\nExpected: ${AuthHelper.REGISTERED_DEBUG_SHA1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SoftWhite
+                            )
+                        }
+                    }
+                }
 
                 if (errorMessage != null) {
                     Surface(
@@ -230,8 +261,15 @@ fun AuthScreen(
                                 errorMessage = msg
                             },
                             scope = scope,
-                            onAuthCancelled = {
+                            onAuthCancelled = { detail ->
                                 isLoading = false
+                                errorMessage = buildString {
+                                    append("Google Sign-In was cancelled")
+                                    if (!detail.isNullOrBlank()) append(": $detail")
+                                    if (sha1Mismatch) {
+                                        append("\n(APK SHA-1 $runtimeSha1 does not match registered Firebase key)")
+                                    }
+                                }
                             }
                         )
                     },

@@ -31,7 +31,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.audio.SoundEffectsManager
 import com.example.data.*
-import com.example.data.AuthHelper.authStateFlow
 import com.example.notifications.ArenaNotificationHelper
 import com.example.ui.components.*
 import com.example.ui.screens.*
@@ -40,6 +39,7 @@ import com.example.viewmodel.AdminViewModel
 import com.example.viewmodel.MainViewModel
 import com.example.viewmodel.UiState
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -74,13 +74,19 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SKTournamentsRoot() {
     var splashDone by remember { mutableStateOf(false) }
-    val currentUser by remember { Firebase.auth.authStateFlow() }
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
 
     if (!splashDone) {
         CinematicSplashScreen(onFinished = { splashDone = true })
     } else if (currentUser == null) {
-        AuthScreen(onAuthSuccess = {})
+        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
     } else {
         key(currentUser!!.uid) {
             AuthenticatedArenaApp(firebaseUser = currentUser!!)

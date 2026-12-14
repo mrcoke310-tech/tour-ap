@@ -3,7 +3,10 @@ package com.example.data
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
+import java.security.MessageDigest
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -51,6 +54,8 @@ object AuthHelper {
         else -> null
     }
 
+    const val REGISTERED_DEBUG_SHA1 = "A1:A4:4D:7A:09:1F:3D:6F:FE:37:93:46:29:9E:ED:F3:08:96:BE:8C"
+
     private fun resolveWebClientId(context: Context): String? {
         @Suppress("DiscouragedApi")
         val resId = context.resources.getIdentifier(
@@ -60,6 +65,25 @@ object AuthHelper {
         )
         if (resId == 0) return null
         return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    fun isWebClientConfigured(context: Context): Boolean = resolveWebClientId(context) != null
+
+    @Suppress("DEPRECATION")
+    fun getAppSigningSha1(context: Context): String? {
+        return runCatching {
+            val pm = context.packageManager
+            val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                val signingInfo = info.signingInfo ?: return@runCatching null
+                if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners else signingInfo.signingCertificateHistory
+            } else {
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures
+            }
+            val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return@runCatching null
+            val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+            digest.joinToString(":") { "%02X".format(it) }
+        }.getOrNull()
     }
 
     fun attemptAutoSignIn(
@@ -113,14 +137,14 @@ object AuthHelper {
         onAuthSuccess: () -> Unit,
         onAuthError: (String) -> Unit,
         scope: CoroutineScope,
-        onAuthCancelled: () -> Unit = {}
+        onAuthCancelled: (String?) -> Unit = {}
     ) {
         val activity = context.findActivity() ?: run {
             onAuthError("Unable to launch Google Sign-In without an Activity context")
             return
         }
         val clientId = resolveWebClientId(context) ?: run {
-            onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
+            onAuthError("Google Sign-In configuration missing: default_web_client_id not found (GOOGLE_SERVICES_JSON missing at build time)")
             return
         }
         val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -135,16 +159,16 @@ object AuthHelper {
                     Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                     onAuthSuccess()
                 } else {
-                    onAuthError("Unexpected credential type received")
+                    onAuthError("Unexpected credential type received: ${cred.type}")
                 }
             } catch (e: GetCredentialCancellationException) {
                 Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
-                onAuthCancelled()
+                onAuthCancelled(e.message)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("Auth", "Google Sign-In failed", e)
-                onAuthError(e.localizedMessage ?: "Sign in failed")
+                onAuthError(e.localizedMessage ?: "Sign in failed (${e::class.java.simpleName})")
             }
         }
     }
