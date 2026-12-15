@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
+import com.example.audio.SoundEffectsManager
 import com.example.data.AuthHelper
 import com.example.ui.components.*
 import com.example.ui.theme.*
@@ -113,7 +114,7 @@ fun AuthScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 24.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Hero Banner
@@ -121,9 +122,9 @@ fun AuthScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
-                    .height(210.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .border(1.dp, ElectricCyan.copy(alpha = 0.5f), RoundedCornerShape(22.dp))
+                    .height(168.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(1.dp, ElectricCyan.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_hero_arena),
@@ -143,24 +144,24 @@ fun AuthScreen(
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(16.dp)
+                        .padding(14.dp)
                 ) {
                     StatusChip(label = "ARENA ONLINE", color = ElectricCyan)
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "SK TOURNAMENTS",
                         style = MaterialTheme.typography.headlineMedium,
                         color = SoftWhite
                     )
                     Text(
-                        text = "Competitive Free Fire Esports & F Coin Economy",
+                        text = "Competitive Free Fire Esports & F Coin Arena",
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedSlate
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             HoloGlassCard(
                 modifier = Modifier
@@ -171,9 +172,9 @@ fun AuthScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    FCoin3D(size = 54.dp, animateSpin = false)
+                    FCoin3D(size = 48.dp, animateSpin = false)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "ENTER THE ARENA",
@@ -181,22 +182,22 @@ fun AuthScreen(
                             color = SoftWhite
                         )
                         Text(
-                            text = "Verify your Google identity to sync your F Coins, Diamonds, Match Rooms, and VIP badge.",
+                            text = "Sign in with Google to sync your F Coins, Match Rooms, and Arena Ranks.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MutedSlate
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 FeatureBulletRow(Icons.Filled.EmojiEvents, "Solo, Duo & Squad Free Fire Tournaments", PremiumGold)
-                Spacer(modifier = Modifier.height(8.dp))
-                FeatureBulletRow(Icons.Filled.Bolt, "Silver F Coin Rewards & Coupon Vault", SilverLight)
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+                FeatureBulletRow(Icons.Filled.Bolt, "Unified F Coin Rewards & Coupon Vault", SilverLight)
+                Spacer(modifier = Modifier.height(6.dp))
                 FeatureBulletRow(Icons.Filled.Security, "Protected Room Credentials & JazzCash Wallet", SuccessGreen)
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 if (!hasWebClientId || sha1Mismatch) {
                     Surface(
@@ -253,15 +254,18 @@ fun AuthScreen(
                             context = context,
                             credentialManager = credentialManager,
                             onAuthSuccess = {
+                                SoundEffectsManager.playSuccess()
                                 isLoading = false
                                 onAuthSuccess()
                             },
                             onAuthError = { msg ->
+                                SoundEffectsManager.playError()
                                 isLoading = false
                                 errorMessage = msg
                             },
                             scope = scope,
                             onAuthCancelled = { detail ->
+                                SoundEffectsManager.playError()
                                 isLoading = false
                                 errorMessage = buildString {
                                     append("Google Sign-In was cancelled")

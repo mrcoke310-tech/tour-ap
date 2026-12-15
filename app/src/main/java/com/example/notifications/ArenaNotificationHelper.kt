@@ -56,10 +56,10 @@ object ArenaNotificationHelper {
         val channels = listOf(
             NotificationChannel(
                 CHANNEL_DIAMONDS,
-                "Diamond & Wallet Approvals",
+                "F Coin & Wallet Approvals",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Alerts when your Diamond deposit or withdrawal is approved."
+                description = "Alerts when your F Coin deposit or withdrawal is approved."
                 setSound(soundUri, audioAttr)
                 enableVibration(true)
             },
@@ -77,7 +77,7 @@ object ArenaNotificationHelper {
                 "Winner Titles & Arena Alerts",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Tournament winner announcements, VIP badges, and admin updates."
+                description = "Tournament winner announcements and admin updates."
                 setSound(soundUri, audioAttr)
             }
         )
@@ -238,13 +238,13 @@ class BackgroundSyncJobService : JobService() {
                 for (req in approved) {
                     val key = "dep_approved_${req.id}"
                     if (ArenaNotificationHelper.markNotified(applicationContext, key)) {
-                        SoundEffectsManager.playDiamondChime()
+                        SoundEffectsManager.playCoinChime()
                         ArenaNotificationHelper.showSystemNotification(
                             context = applicationContext,
                             channelId = ArenaNotificationHelper.CHANNEL_DIAMONDS,
                             uniqueKey = key,
-                            title = "Diamond Request Approved!",
-                            body = "+${req.amountDiamonds} Diamonds credited to your SK Wallet (TID: ${req.transactionRef})."
+                            title = "F Coin Request Approved!",
+                            body = "+${req.amountDiamonds} F Coins credited to your SK Wallet (TID: ${req.transactionRef})."
                         )
                     }
                 }
@@ -268,7 +268,7 @@ class BackgroundSyncJobService : JobService() {
                         }
                         when (n.category.uppercase()) {
                             "WINNER" -> SoundEffectsManager.playVictoryFanfare()
-                            "WALLET" -> SoundEffectsManager.playDiamondChime()
+                            "WALLET" -> SoundEffectsManager.playCoinChime()
                             "TOURNAMENT" -> SoundEffectsManager.playTournamentAlert()
                             else -> SoundEffectsManager.playSuccess()
                         }

@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.example.audio.SoundEffectsManager
 import com.example.data.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
@@ -45,15 +46,12 @@ import kotlinx.coroutines.flow.Flow
 fun ProfileAndSettingsScreen(
     user: UserProfile?,
     appSettings: AppSettings,
-    referrals: List<ReferralRecord>,
     supportTickets: List<SupportTicket>,
     localPrefs: LocalAppPreferences,
     isAdminUser: Boolean,
     isBusy: Boolean,
     observeTicketMessages: (ticketId: String, ownerId: String) -> Flow<List<SupportMessage>>,
     onUpdateProfile: (username: String, fullName: String, phone: String, ffUid: String, ffIgn: String, avatarUri: String) -> Unit,
-    onApplyReferralCode: (String) -> Unit,
-    onClaimReferrerBonus: (ReferralRecord) -> Unit,
     onSubmitSupportTicket: (
         category: String,
         title: String,
@@ -80,8 +78,6 @@ fun ProfileAndSettingsScreen(
     var showTicketCreator by remember { mutableStateOf(false) }
     var activeTicketChat by remember { mutableStateOf<SupportTicket?>(null) }
     var activeInfoDialog by remember { mutableStateOf<String?>(null) }
-    var referralInput by remember { mutableStateOf("") }
-    var copiedFeedback by remember { mutableStateOf(false) }
     var copiedPlayerId by remember { mutableStateOf(false) }
 
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -95,10 +91,6 @@ fun ProfileAndSettingsScreen(
                 uri.toString()
             )
         }
-    }
-
-    val invitedFriends = remember(referrals, user?.userId) {
-        referrals.filter { it.referrerUid == user?.userId }
     }
 
     LazyColumn(
@@ -139,19 +131,11 @@ fun ProfileAndSettingsScreen(
                     }
 
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = user?.username ?: "Player",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = SoftWhite
-                            )
-                            if (user?.hasValidVip() == true) {
-                                StatusChip(label = "VIP", color = PremiumGold)
-                            }
-                        }
+                        Text(
+                            text = user?.username ?: "Player",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = SoftWhite
+                        )
                         Text(
                             text = user?.email ?: "",
                             style = MaterialTheme.typography.bodySmall,
@@ -167,19 +151,16 @@ fun ProfileAndSettingsScreen(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
-                val totalPkr = (user?.novaCoins ?: 0L) + (user?.winningBalance ?: 0L)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
+                    StatCell("F COINS", "${user?.novaCoins ?: 0}", SilverLight)
                     StatCell("WINS", "${user?.totalWins ?: 0}", SuccessGreen)
-                    StatCell("KILLS", "${user?.totalKills ?: 0}", ErrorRed)
-                    StatCell("POINTS", "${user?.totalPoints ?: 0}", ElectricCyan)
-                    StatCell("PKR", "PKR $totalPkr", PremiumGold)
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "1 F Coin = 1 PKR • Lifetime Won: PKR ${user?.totalWinnings ?: 0}",
+                    text = "Unified Arena Economy • All rewards & payouts in F Coins",
                     style = MaterialTheme.typography.labelSmall,
                     color = MutedSlate
                 )
@@ -230,78 +211,13 @@ fun ProfileAndSettingsScreen(
             }
         }
 
-        // Winner Titles & Trophies Section (awarded by Admin when deciding tournament winners)
-        item {
-            val titles = user?.winnerTitles.orEmpty()
-            val latest = user?.latestWinnerTitle.orEmpty()
-            HoloGlassCard(accentColor = PremiumGold, secondaryAccent = NeonViolet) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Filled.EmojiEvents, contentDescription = "Winner Titles", tint = PremiumGold)
-                        Text("WINNER TITLES & TROPHIES", style = MaterialTheme.typography.titleMedium, color = PremiumGold)
-                    }
-                    StatusChip(label = "${titles.size}", color = PremiumGold)
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                if (titles.isEmpty() && latest.isBlank()) {
-                    Text(
-                        text = "No tournament winner titles yet. Win Admin tournaments to earn official Champion Titles on your profile.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedSlate
-                    )
-                } else {
-                    if (latest.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = PremiumGold.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, PremiumGold.copy(alpha = 0.6f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = PremiumGold)
-                                Column {
-                                    Text("LATEST CHAMPION TITLE", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
-                                    Text(latest, style = MaterialTheme.typography.titleSmall, color = PremiumGold, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                    if (titles.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            titles.forEach { title ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(Icons.Filled.MilitaryTech, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
-                                    Text(title, style = MaterialTheme.typography.bodyMedium, color = SoftWhite)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Unique Player ID & Recent Activities Entry
         item {
             HoloGlassCard(accentColor = PremiumGold, secondaryAccent = ElectricCyan) {
                 Text("PLAYER ID & RECENT ACTIVITIES", style = MaterialTheme.typography.titleMedium, color = SoftWhite)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Share your unique Player ID with Admin to receive your VIP Pass badge.",
+                    text = "Share your unique Player ID with Admin for fast support, match verification, or F Coin adjustments.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSlate
                 )
@@ -331,6 +247,7 @@ fun ProfileAndSettingsScreen(
                             onClick = {
                                 val pid = user?.playerIdCode.orEmpty()
                                 if (pid.isNotBlank()) {
+                                    SoundEffectsManager.playSuccess()
                                     clipboard.setText(AnnotatedString(pid))
                                     copiedPlayerId = true
                                 }
@@ -387,128 +304,6 @@ fun ProfileAndSettingsScreen(
             }
         }
 
-        // Referral System Card
-        item {
-            HoloGlassCard(accentColor = ElectricCyan, secondaryAccent = SuccessGreen) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("REFERRAL PROGRAM", style = MaterialTheme.typography.titleMedium, color = SoftWhite)
-                        Text(
-                            "Invite friends & earn 5 Diamonds (1-time random code per account)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSlate
-                        )
-                    }
-                    DiamondBadge(amount = 5L, label = "DM")
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MidnightNavy,
-                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.4f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("YOUR REFERRAL CODE", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
-                            Text(
-                                text = user?.referralCode ?: "—",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = ElectricCyan
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                val code = user?.referralCode.orEmpty()
-                                if (code.isNotBlank()) {
-                                    clipboard.setText(AnnotatedString(code))
-                                    copiedFeedback = true
-                                }
-                            },
-                            modifier = Modifier.testTag("copy_referral_code_button")
-                        ) {
-                            Icon(
-                                imageVector = if (copiedFeedback) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                                contentDescription = "Copy referral code",
-                                tint = if (copiedFeedback) SuccessGreen else ElectricCyan
-                            )
-                        }
-                    }
-                }
-
-                if (user != null && user.referredBy.isBlank()) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = referralInput,
-                            onValueChange = { referralInput = it.uppercase() },
-                            label = { Text("Enter Friend's Code") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("apply_referral_input")
-                        )
-                        CyberNeonButton(
-                            text = "APPLY",
-                            onClick = { onApplyReferralCode(referralInput) },
-                            enabled = !isBusy && referralInput.trim().length >= 4,
-                            loading = isBusy,
-                            modifier = Modifier.width(108.dp),
-                            testTag = "apply_referral_button"
-                        )
-                    }
-                } else if (!user?.referredBy.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("Referral already claimed on this account.", style = MaterialTheme.typography.bodySmall, color = SuccessGreen)
-                }
-
-                if (invitedFriends.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("INVITED PLAYERS (${invitedFriends.size})", style = MaterialTheme.typography.labelMedium, color = SoftWhite)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    invitedFriends.forEach { rec ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Player ${rec.userId.take(8)} • +${rec.bonusAwarded} DM",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SoftWhite
-                            )
-                            if (!rec.referrerCredited) {
-                                TextButton(
-                                    onClick = { onClaimReferrerBonus(rec) },
-                                    modifier = Modifier.testTag("claim_referrer_bonus_button")
-                                ) {
-                                    Text("CLAIM +${rec.bonusAwarded}", color = PremiumGold, fontWeight = FontWeight.Bold)
-                                }
-                            } else {
-                                StatusChip(label = "CREDITED", color = SuccessGreen)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Support Tickets History Card
         item {
             HoloGlassCard(accentColor = NeonViolet, secondaryAccent = ElectricCyan) {
@@ -519,7 +314,10 @@ fun ProfileAndSettingsScreen(
                 ) {
                     Text("SUPPORT CENTER (${supportTickets.size})", style = MaterialTheme.typography.titleMedium, color = SoftWhite)
                     TextButton(
-                        onClick = { showTicketCreator = true },
+                        onClick = {
+                            SoundEffectsManager.playClick()
+                            showTicketCreator = true
+                        },
                         modifier = Modifier.testTag("new_ticket_text_button")
                     ) {
                         Text("+ New Ticket", color = ElectricCyan)
@@ -537,7 +335,10 @@ fun ProfileAndSettingsScreen(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { activeTicketChat = ticket },
+                                    .clickable {
+                                        SoundEffectsManager.playClick()
+                                        activeTicketChat = ticket
+                                    },
                                 shape = RoundedCornerShape(12.dp),
                                 color = MidnightNavy,
                                 border = BorderStroke(1.dp, ElevatedNavy)
@@ -602,7 +403,10 @@ fun ProfileAndSettingsScreen(
         // Logout Button
         item {
             OutlinedButton(
-                onClick = onLogout,
+                onClick = {
+                    SoundEffectsManager.playClick()
+                    onLogout()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 50.dp)
@@ -657,10 +461,10 @@ fun ProfileAndSettingsScreen(
             title = "HOW TO PLAY — SK ARENA",
             sections = listOf(
                 "1. Link Your Free Fire Identity" to "Open Edit Profile and enter your exact Free Fire UID and In-Game Name (IGN) before joining matches.",
-                "2. Earn F Coins & Add Diamonds" to "Redeem coupon codes, invite friends with single-use referral codes (+5 Diamonds), or submit JazzCash Diamond requests with receipt proof inside Wallet.",
-                "3. Join Admin Matches" to "Pick Solo, Duo, or Squad matches published by Admin. Registration fees are processed atomically and VIP Pass holders receive fee discounts.",
+                "2. Earn & Add F Coins" to "Redeem coupon codes, claim daily F Coin check-ins, or submit JazzCash F Coin requests with receipt proof inside Wallet.",
+                "3. Join Admin Matches" to "Pick Solo, Duo, or Squad matches published by Admin. Registration entry fees in F Coins are processed atomically.",
                 "4. Unlock Room ID & Password" to "Registered players unlock the protected Room Credentials card inside the match briefing before match start.",
-                "5. Win & Withdraw" to "Verified match placements award Winning Balance, which you can withdraw via JazzCash, EasyPaisa, or Bank Transfer."
+                "5. Win & Withdraw" to "Verified match placements credit F Coins to your wallet, which you can withdraw anytime via JazzCash, EasyPaisa, or Bank Transfer."
             ),
             onDismiss = { activeInfoDialog = null }
         )
@@ -668,7 +472,7 @@ fun ProfileAndSettingsScreen(
             title = "PRIVACY POLICY",
             sections = listOf(
                 "Data We Collect" to "SK Tournaments collects your Google Sign-In display name, email, unique Player ID, Free Fire UID/IGN, payment reference details submitted for deposits or withdrawals, and screenshots attached via the Android Photo Picker.",
-                "Security & Access Control" to "Your private wallet ledger, deposits, withdrawals, and support tickets are isolated by verified user authentication and strict Firestore security rules. Only authorized SK Tournaments administration (${AuthHelper.AUTHORIZED_ADMIN_EMAIL}) can review deposits, payouts, and VIP grants.",
+                "Security & Access Control" to "Your private wallet ledger, deposits, withdrawals, and support tickets are isolated by verified user authentication and strict Firestore security rules. Only authorized SK Tournaments administration (${AuthHelper.AUTHORIZED_ADMIN_EMAIL}) can review deposits, payouts, and player accounts.",
                 "No Broad Storage Access" to "We use the privacy-preserving Android Photo Picker so the app never accesses unrelated device photos or media folders.",
                 "Contact" to "For privacy requests or account inquiries, contact ${appSettings.supportEmail}."
             ),
@@ -678,7 +482,7 @@ fun ProfileAndSettingsScreen(
             title = "TERMS & CONDITIONS",
             sections = listOf(
                 "Fair Play & Anti-Cheat" to "Hacks, emulators (unless specified), teaming in Solo lobbies, or modified game clients result in immediate disqualification and account suspension without refund.",
-                "Deposits & Withdrawals" to "All JazzCash Diamond deposits require a valid Transaction ID and receipt image and are verified manually. Submitting forged receipts results in permanent account ban.",
+                "Deposits & Withdrawals" to "All JazzCash F Coin deposits require a valid Transaction ID and receipt image and are verified manually. Submitting forged receipts results in permanent account ban.",
                 "Match Credentials" to "Sharing tournament Room ID and Password with unregistered players is strictly prohibited."
             ),
             onDismiss = { activeInfoDialog = null }
@@ -686,8 +490,7 @@ fun ProfileAndSettingsScreen(
         "ABOUT" -> InfoPolicyDialog(
             title = "ABOUT ${appSettings.appName}",
             sections = listOf(
-                "SK TOURNAMENTS" to "A competitive Free Fire esports arena built for Solo, Duo, and Squad players. Powered by Silver F Coin rewards, protected match rooms, transparent leaderboards, and verified payouts.",
-                "VIP Membership" to "VIP Pass badges cannot be purchased directly and are granted exclusively by Admin using your unique Player ID.",
+                "SK TOURNAMENTS" to "A competitive Free Fire esports arena built for Solo, Duo, and Squad players. Powered by unified F Coin rewards, protected match rooms, transparent ranks, and verified payouts.",
                 "Official Support" to "Need assistance? Reach us via Report Issue or email ${appSettings.supportEmail}."
             ),
             onDismiss = { activeInfoDialog = null }
@@ -699,8 +502,12 @@ fun ProfileAndSettingsScreen(
 fun RecentActivitiesScreen(
     transactions: List<WalletTransaction>,
     coinLedger: List<CoinLedgerEntry>,
+    isBusy: Boolean = false,
+    onClearAllActivities: () -> Unit,
     onBack: () -> Unit
 ) {
+    var confirmClear by remember { mutableStateOf(false) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -710,26 +517,47 @@ fun RecentActivitiesScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("recent_activities_back_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Profile", tint = ElectricCyan)
+                    IconButton(
+                        onClick = {
+                            SoundEffectsManager.playClick()
+                            onBack()
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("recent_activities_back_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Profile", tint = ElectricCyan)
+                    }
+                    Column {
+                        Text("RECENT ACTIVITIES", style = MaterialTheme.typography.titleLarge, color = SoftWhite)
+                        Text("Wallet Transactions & F Coin Ledger", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
+                    }
                 }
-                Column {
-                    Text("RECENT ACTIVITIES", style = MaterialTheme.typography.titleLarge, color = SoftWhite)
-                    Text("Wallet Transactions & F Coin Ledger", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
+                if (transactions.isNotEmpty() || coinLedger.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            SoundEffectsManager.playClick()
+                            confirmClear = true
+                        },
+                        enabled = !isBusy,
+                        modifier = Modifier.testTag("clear_all_activities_button")
+                    ) {
+                        Text("CLEAR ALL", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }
 
         if (transactions.isEmpty() && coinLedger.isEmpty()) {
             item {
-                EmptyStateCard("No recent activities recorded yet. Join matches, redeem coupons, or request Diamonds to see activity here.")
+                EmptyStateCard("No recent activities recorded yet. Join matches, redeem coupons, or request F Coins to see activity here.")
             }
         }
 
@@ -745,11 +573,10 @@ fun RecentActivitiesScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(tx.description, style = MaterialTheme.typography.bodyMedium, color = SoftWhite)
                             Text("${tx.txCode} • ${tx.txType}", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
-                            Text("Bal: ${tx.previousBalance} → ${tx.newBalance}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                            Text("Bal: ${tx.previousBalance} → ${tx.newBalance} F Coins", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            val curr = if (tx.currency == "NOVA_COIN") "F COIN" else tx.currency.replace('_', ' ')
-                            Text("${tx.amount} $curr", style = MaterialTheme.typography.labelLarge, color = PremiumGold)
+                            Text("${tx.amount} F Coins", style = MaterialTheme.typography.labelLarge, color = PremiumGold)
                             StatusChip(label = tx.status, color = statusColorFor(tx.status))
                         }
                     }
@@ -768,10 +595,10 @@ fun RecentActivitiesScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(entry.description, style = MaterialTheme.typography.bodySmall, color = SoftWhite)
-                            Text("Balance after: ${entry.balanceAfter} F COINS", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
+                            Text("Balance after: ${entry.balanceAfter} F Coins", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
                         }
                         Text(
-                            text = if (entry.delta >= 0) "+${entry.delta}" else "${entry.delta}",
+                            text = if (entry.delta >= 0) "+${entry.delta} F Coins" else "${entry.delta} F Coins",
                             style = MaterialTheme.typography.titleSmall,
                             color = if (entry.delta >= 0) SuccessGreen else ErrorRed
                         )
@@ -779,6 +606,31 @@ fun RecentActivitiesScreen(
                 }
             }
         }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = MidnightNavy,
+            title = { Text("Clear All Activities?", color = ErrorRed) },
+            text = { Text("This will delete all wallet transaction receipts and F Coin ledger activities.", color = SoftWhite) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        SoundEffectsManager.playSuccess()
+                        confirmClear = false
+                        onClearAllActivities()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = SoftWhite)
+                ) { Text("CLEAR ALL") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    SoundEffectsManager.playClick()
+                    confirmClear = false
+                }) { Text("CANCEL", color = MutedSlate) }
+            }
+        )
     }
 }
 
@@ -796,12 +648,21 @@ private fun PreferenceToggleRow(title: String, checked: Boolean, onChanged: (Boo
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable { onChanged(!checked) },
+            .clickable {
+                SoundEffectsManager.playClick()
+                onChanged(!checked)
+            },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, style = MaterialTheme.typography.bodyMedium, color = SoftWhite)
-        Switch(checked = checked, onCheckedChange = onChanged)
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                SoundEffectsManager.playClick()
+                onChanged(it)
+            }
+        )
     }
 }
 
@@ -811,7 +672,10 @@ private fun SettingsActionRow(icon: ImageVector, title: String, testTag: String,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
+            .clickable {
+                SoundEffectsManager.playClick()
+                onClick()
+            }
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

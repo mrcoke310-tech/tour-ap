@@ -1,9 +1,7 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -15,15 +13,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.audio.SoundEffectsManager
 import com.example.data.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
@@ -41,6 +37,24 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+private enum class AdminPage(
+    val title: String,
+    val subtitle: String
+) {
+    HUB("ADMIN COMMAND CENTER", "Select a dedicated workspace"),
+    DEPOSITS("F COIN DEPOSITS", "Receipts & approval queue"),
+    WITHDRAWALS("PAYOUT WITHDRAWALS", "Player F Coin cashouts"),
+    TOURNAMENTS("MATCH TOURNAMENTS", "Create lobbies, rooms & winners"),
+    RESULTS("MATCH RESULTS", "Distribute prizes & clear logs"),
+    PLAYERS("PLAYERS & LOOKUP", "Search ID, F Coins & bans"),
+    LEADERBOARD("COIN LEADERBOARD", "Top F Coin holders ranked"),
+    COUPONS("COUPON VAULT", "Create & manage F Coin codes"),
+    CONTENT("EVENTS, NEWS & ADS", "Arena banners & announcements"),
+    SUPPORT("SUPPORT INBOX", "Player tickets & replies"),
+    SETTINGS("APP & PAYMENT SETTINGS", "JazzCash & global configuration"),
+    AUDIT_LOGS("AUDIT LOGS", "Administrative activity trail")
+}
 
 @Composable
 fun AdminCommandCenterScreen(
@@ -58,7 +72,7 @@ fun AdminCommandCenterScreen(
     val results by adminViewModel.allResults.collectAsStateWithLifecycle()
     val auditLogs by adminViewModel.auditLogs.collectAsStateWithLifecycle()
     val isBusy by adminViewModel.isBusy.collectAsStateWithLifecycle()
-    val lookedUpPlayer by adminViewModel.lookedUpPlayer.collectAsStateWithLifecycle()
+    val lookedUpSummary by adminViewModel.lookedUpSummary.collectAsStateWithLifecycle()
     val lookupLoading by adminViewModel.lookupLoading.collectAsStateWithLifecycle()
     val lookupError by adminViewModel.lookupError.collectAsStateWithLifecycle()
 
@@ -68,20 +82,12 @@ fun AdminCommandCenterScreen(
     val paymentSettings by mainViewModel.paymentSettings.collectAsStateWithLifecycle()
     val appSettings by mainViewModel.appSettings.collectAsStateWithLifecycle()
 
-    val bottomTabs = remember {
-        listOf(
-            Triple("Overview", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-            Triple("Matches", Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents),
-            Triple("Finance", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
-            Triple("VIP / ID", Icons.Filled.WorkspacePremium, Icons.Outlined.WorkspacePremium),
-            Triple("More", Icons.Filled.Tune, Icons.Outlined.Tune)
-        )
+    var currentPage by remember { mutableStateOf(AdminPage.HUB) }
+
+    BackHandler(enabled = currentPage != AdminPage.HUB) {
+        SoundEffectsManager.playClick()
+        currentPage = AdminPage.HUB
     }
-    var selectedBottomTab by remember { mutableIntStateOf(0) }
-    var overviewSubTab by remember { mutableIntStateOf(0) }
-    var matchesSubTab by remember { mutableIntStateOf(0) }
-    var financeSubTab by remember { mutableIntStateOf(0) }
-    var moreSubTab by remember { mutableIntStateOf(0) }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -97,280 +103,136 @@ fun AdminCommandCenterScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("admin_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Exit Admin Panel", tint = SoftWhite)
+                    IconButton(
+                        onClick = {
+                            SoundEffectsManager.playClick()
+                            if (currentPage == AdminPage.HUB) onBack() else currentPage = AdminPage.HUB
+                        },
+                        modifier = Modifier.testTag("admin_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = if (currentPage == AdminPage.HUB) "Exit Admin Panel" else "Back to Admin Hub",
+                            tint = SoftWhite
+                        )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("ADMIN COMMAND CENTER", style = MaterialTheme.typography.titleMedium, color = PremiumGold)
-                        Text(AuthHelper.AUTHORIZED_ADMIN_EMAIL, style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                        Text(currentPage.title, style = MaterialTheme.typography.titleMedium, color = PremiumGold)
+                        Text(
+                            if (currentPage == AdminPage.HUB) AuthHelper.AUTHORIZED_ADMIN_EMAIL else currentPage.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElectricCyan
+                        )
                     }
-                    StatusChip(label = "ADMIN", color = PremiumGold)
-                }
-            }
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = MidnightNavy.copy(alpha = 0.96f),
-                contentColor = SoftWhite
-            ) {
-                bottomTabs.forEachIndexed { idx, (label, selIcon, unselIcon) ->
-                    val selected = selectedBottomTab == idx
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { selectedBottomTab = idx },
-                        icon = {
-                            Icon(
-                                imageVector = if (selected) selIcon else unselIcon,
-                                contentDescription = label
-                            )
-                        },
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = PremiumGold,
-                            selectedTextColor = PremiumGold,
-                            unselectedIconColor = MutedSlate,
-                            unselectedTextColor = MutedSlate,
-                            indicatorColor = PremiumGold.copy(alpha = 0.16f)
-                        ),
-                        modifier = Modifier.testTag("admin_bottom_tab_${idx}")
-                    )
+                    StatusChip(label = if (currentPage == AdminPage.HUB) "ADMIN" else "HUB", color = PremiumGold)
                 }
             }
         }
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (selectedBottomTab) {
-                0 -> {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(selected = overviewSubTab == 0, onClick = { overviewSubTab = 0 }, label = { Text("Dashboard") })
-                        FilterChip(selected = overviewSubTab == 1, onClick = { overviewSubTab = 1 }, label = { Text("Audit Logs") })
+            when (currentPage) {
+                AdminPage.HUB -> AdminHubMenuPage(
+                    users = users,
+                    tournaments = tournaments,
+                    deposits = deposits,
+                    withdrawals = withdrawals,
+                    tickets = tickets,
+                    coupons = coupons,
+                    events = events,
+                    news = news,
+                    ads = ads,
+                    results = results,
+                    auditLogs = auditLogs,
+                    onSelectPage = { page ->
+                        SoundEffectsManager.playClick()
+                        currentPage = page
                     }
-                    if (overviewSubTab == 0) {
-                        AdminOverviewTab(
-                            users = users,
-                            tournaments = tournaments,
-                            deposits = deposits,
-                            withdrawals = withdrawals,
-                            tickets = tickets,
-                            results = results,
-                            onJumpToDeposits = { selectedBottomTab = 2; financeSubTab = 0 },
-                            onJumpToWithdrawals = { selectedBottomTab = 2; financeSubTab = 1 },
-                            onJumpToTournaments = { selectedBottomTab = 1; matchesSubTab = 0 },
-                            onJumpToTickets = { selectedBottomTab = 4; moreSubTab = 1 }
-                        )
-                    } else {
-                        AdminAuditTab(auditLogs)
-                    }
-                }
-                1 -> {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(selected = matchesSubTab == 0, onClick = { matchesSubTab = 0 }, label = { Text("Tournaments") })
-                        FilterChip(selected = matchesSubTab == 1, onClick = { matchesSubTab = 1 }, label = { Text("Match Results") })
-                    }
-                    if (matchesSubTab == 0) {
-                        AdminTournamentsTab(
-                            tournaments = tournaments,
-                            isBusy = isBusy,
-                            observeParticipants = adminViewModel::observeParticipants,
-                            observeRoomCredentials = mainViewModel::observeRoomCredentials,
-                            onSaveTournament = adminViewModel::saveTournament,
-                            onDeleteTournament = adminViewModel::deleteTournament,
-                            onRemoveParticipant = adminViewModel::removeParticipant,
-                            onDecideWinner = adminViewModel::decideWinner
-                        )
-                    } else {
-                        AdminResultsTab(
-                            tournaments = tournaments,
-                            results = results,
-                            isBusy = isBusy,
-                            observeParticipants = adminViewModel::observeParticipants,
-                            onPublishResult = adminViewModel::publishResult
-                        )
-                    }
-                }
-                2 -> {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(selected = financeSubTab == 0, onClick = { financeSubTab = 0 }, label = { Text("Deposits (${deposits.count { it.status == "PENDING" }})") })
-                        FilterChip(selected = financeSubTab == 1, onClick = { financeSubTab = 1 }, label = { Text("Withdrawals (${withdrawals.count { it.status == "PENDING" }})") })
-                    }
-                    if (financeSubTab == 0) {
-                        AdminDepositsTab(deposits, isBusy, adminViewModel::reviewDeposit)
-                    } else {
-                        AdminWithdrawalsTab(withdrawals, isBusy, adminViewModel::updateWithdrawal)
-                    }
-                }
-                3 -> {
-                    AdminVipLookupTab(
-                        lookedUpPlayer = lookedUpPlayer,
-                        lookupLoading = lookupLoading,
-                        lookupError = lookupError,
-                        isBusy = isBusy,
-                        onLookupPlayer = adminViewModel::lookupPlayerById,
-                        onClearLookup = adminViewModel::clearLookedUpPlayer,
-                        onGrantOrRevokeVip = adminViewModel::grantOrRevokeVip,
-                        onWarnPlayer = adminViewModel::warnPlayer,
-                        onBanOrUnbanPlayer = adminViewModel::banOrUnbanPlayer
-                    )
-                }
-                4 -> {
-                    LazyRow(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val moreItems = listOf("Content", "Support", "Settings", "Users")
-                        items(moreItems.indices.toList()) { idx ->
-                            FilterChip(
-                                selected = moreSubTab == idx,
-                                onClick = { moreSubTab = idx },
-                                label = { Text(moreItems[idx]) },
-                                modifier = Modifier.testTag("admin_tab_${moreItems[idx].lowercase()}")
-                            )
-                        }
-                    }
-                    when (moreSubTab) {
-                        0 -> AdminContentTab(
-                            coupons = coupons,
-                            events = events,
-                            news = news,
-                            ads = ads,
-                            isBusy = isBusy,
-                            onSaveCoupon = adminViewModel::saveCoupon,
-                            onToggleCoupon = adminViewModel::toggleCoupon,
-                            onDeleteCoupon = adminViewModel::deleteCoupon,
-                            onSaveEvent = adminViewModel::saveEvent,
-                            onDeleteEvent = adminViewModel::deleteEvent,
-                            onSaveNews = adminViewModel::saveNews,
-                            onDeleteNews = adminViewModel::deleteNews,
-                            onSaveAd = adminViewModel::saveAd,
-                            onDeleteAd = adminViewModel::deleteAd
-                        )
-                        1 -> AdminSupportTab(
-                            tickets = tickets,
-                            isBusy = isBusy,
-                            observeTicketMessages = mainViewModel::observeTicketMessages,
-                            onReplyTicket = adminViewModel::replyTicket
-                        )
-                        2 -> AdminSettingsTab(
-                            paymentSettings = paymentSettings,
-                            appSettings = appSettings,
-                            isBusy = isBusy,
-                            onSavePaymentSettings = adminViewModel::savePaymentSettings,
-                            onSaveAppSettings = adminViewModel::saveAppSettings
-                        )
-                        else -> AdminUsersTab(users, isBusy, adminViewModel::adjustUser)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdminOverviewTab(
-    users: List<UserProfile>,
-    tournaments: List<Tournament>,
-    deposits: List<DiamondRequest>,
-    withdrawals: List<WithdrawalRequest>,
-    tickets: List<SupportTicket>,
-    results: List<MatchResult>,
-    onJumpToDeposits: () -> Unit,
-    onJumpToWithdrawals: () -> Unit,
-    onJumpToTournaments: () -> Unit,
-    onJumpToTickets: () -> Unit
-) {
-    val totalNova = remember(users) { users.sumOf { it.novaCoins } }
-    val totalDiamonds = remember(users) { users.sumOf { it.diamonds } }
-    val totalWinnings = remember(users) { users.sumOf { it.winningBalance } }
-    val vipCount = remember(users) { users.count { it.hasValidVip() } }
-    val pendingDeposits = remember(deposits) { deposits.count { it.status == "PENDING" } }
-    val pendingWithdrawals = remember(withdrawals) { withdrawals.count { it.status in listOf("PENDING", "APPROVED", "PROCESSING") } }
-    val openTickets = remember(tickets) { tickets.count { it.status in listOf("OPEN", "IN_REVIEW", "WAITING_FOR_USER") } }
-    val activeTours = remember(tournaments) { tournaments.count { it.status !in listOf("COMPLETED", "CANCELLED") } }
-    val ongoingTours = remember(tournaments) { tournaments.count { it.status == "LIVE" } }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            HoloGlassCard(accentColor = PremiumGold, secondaryAccent = ElectricCyan) {
-                Text("PENDING ACTION QUEUE", style = MaterialTheme.typography.titleMedium, color = PremiumGold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CyberOutlinedButton(
-                        text = "DEPOSITS ($pendingDeposits)",
-                        onClick = onJumpToDeposits,
-                        accentColor = if (pendingDeposits > 0) PremiumGold else MutedSlate,
-                        modifier = Modifier.weight(1f)
-                    )
-                    CyberOutlinedButton(
-                        text = "PAYOUTS ($pendingWithdrawals)",
-                        onClick = onJumpToWithdrawals,
-                        accentColor = if (pendingWithdrawals > 0) ErrorRed else MutedSlate,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CyberOutlinedButton(
-                        text = "MATCHES ($ongoingTours ONGOING)",
-                        onClick = onJumpToTournaments,
-                        accentColor = ElectricCyan,
-                        modifier = Modifier.weight(1f)
-                    )
-                    CyberOutlinedButton(
-                        text = "TICKETS ($openTickets)",
-                        onClick = onJumpToTickets,
-                        accentColor = if (openTickets > 0) NeonViolet else MutedSlate,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AdminKpiCard("USERS", "${users.size}", "$vipCount VIP", ElectricCyan, Modifier.weight(1f))
-                AdminKpiCard("TOURNAMENTS", "${tournaments.size}", "$activeTours active", NeonViolet, Modifier.weight(1f))
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AdminKpiCard("PENDING DEPOSITS", "$pendingDeposits", "JazzCash queue", PremiumGold, Modifier.weight(1f))
-                AdminKpiCard("PENDING PAYOUTS", "$pendingWithdrawals", "Withdrawals", ErrorRed, Modifier.weight(1f))
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AdminKpiCard("OPEN TICKETS", "$openTickets", "${tickets.size} total", ElectricCyan, Modifier.weight(1f))
-                AdminKpiCard("MATCH RESULTS", "${results.size}", "Verified payouts", SuccessGreen, Modifier.weight(1f))
-            }
-        }
-        item {
-            HoloGlassCard(accentColor = ElectricCyan, secondaryAccent = PremiumGold) {
-                Text("ECONOMY TELEMETRY", style = MaterialTheme.typography.titleMedium, color = SoftWhite)
-                Spacer(modifier = Modifier.height(10.dp))
-                val maxEconomy = maxOf(totalNova, totalDiamonds, totalWinnings, 1L).toFloat()
-                EconomyBarChart(
-                    items = listOf(
-                        Triple("F Coins (1:1 PKR)", totalNova, SilverLight),
-                        Triple("Diamonds", totalDiamonds, PremiumGold),
-                        Triple("Winnings PKR", totalWinnings, SuccessGreen)
-                    ),
-                    maxVal = maxEconomy
+                )
+                AdminPage.DEPOSITS -> AdminDepositsTab(
+                    deposits = deposits,
+                    isBusy = isBusy,
+                    onReviewDeposit = adminViewModel::reviewDeposit,
+                    onClearAllDeposits = adminViewModel::clearAllDeposits
+                )
+                AdminPage.WITHDRAWALS -> AdminWithdrawalsTab(
+                    withdrawals = withdrawals,
+                    isBusy = isBusy,
+                    onUpdateWithdrawal = adminViewModel::updateWithdrawal,
+                    onClearAllWithdrawals = adminViewModel::clearAllWithdrawals
+                )
+                AdminPage.TOURNAMENTS -> AdminTournamentsTab(
+                    tournaments = tournaments,
+                    isBusy = isBusy,
+                    observeParticipants = adminViewModel::observeParticipants,
+                    observeRoomCredentials = mainViewModel::observeRoomCredentials,
+                    onSaveTournament = adminViewModel::saveTournament,
+                    onDeleteTournament = adminViewModel::deleteTournament,
+                    onRemoveParticipant = adminViewModel::removeParticipant,
+                    onDecideWinner = adminViewModel::decideWinner
+                )
+                AdminPage.RESULTS -> AdminResultsTab(
+                    tournaments = tournaments,
+                    results = results,
+                    isBusy = isBusy,
+                    observeParticipants = adminViewModel::observeParticipants,
+                    onPublishResult = adminViewModel::publishResult,
+                    onClearAllMatchResults = adminViewModel::clearAllMatchResults
+                )
+                AdminPage.PLAYERS -> AdminPlayersPage(
+                    users = users,
+                    lookedUpSummary = lookedUpSummary,
+                    lookupLoading = lookupLoading,
+                    lookupError = lookupError,
+                    isBusy = isBusy,
+                    onLookupPlayer = adminViewModel::lookupPlayerById,
+                    onClearLookup = adminViewModel::clearLookedUpPlayer,
+                    onAdjustUser = adminViewModel::adjustUser,
+                    onWarnPlayer = adminViewModel::warnPlayer,
+                    onBanOrUnbanPlayer = adminViewModel::banOrUnbanPlayer
+                )
+                AdminPage.LEADERBOARD -> AdminCoinsLeaderboardPage(
+                    users = users
+                )
+                AdminPage.COUPONS -> AdminCouponsPage(
+                    coupons = coupons,
+                    isBusy = isBusy,
+                    onSaveCoupon = adminViewModel::saveCoupon,
+                    onToggleCoupon = adminViewModel::toggleCoupon,
+                    onDeleteCoupon = adminViewModel::deleteCoupon
+                )
+                AdminPage.CONTENT -> AdminContentTab(
+                    events = events,
+                    news = news,
+                    ads = ads,
+                    isBusy = isBusy,
+                    onSaveEvent = adminViewModel::saveEvent,
+                    onDeleteEvent = adminViewModel::deleteEvent,
+                    onSaveNews = adminViewModel::saveNews,
+                    onDeleteNews = adminViewModel::deleteNews,
+                    onSaveAd = adminViewModel::saveAd,
+                    onDeleteAd = adminViewModel::deleteAd
+                )
+                AdminPage.SUPPORT -> AdminSupportTab(
+                    tickets = tickets,
+                    isBusy = isBusy,
+                    observeTicketMessages = mainViewModel::observeTicketMessages,
+                    onReplyTicket = adminViewModel::replyTicket
+                )
+                AdminPage.SETTINGS -> AdminSettingsTab(
+                    paymentSettings = paymentSettings,
+                    appSettings = appSettings,
+                    isBusy = isBusy,
+                    onSavePaymentSettings = adminViewModel::savePaymentSettings,
+                    onSaveAppSettings = adminViewModel::saveAppSettings
+                )
+                AdminPage.AUDIT_LOGS -> AdminAuditTab(
+                    auditLogs = auditLogs,
+                    isBusy = isBusy,
+                    onClearAllAuditLogs = adminViewModel::clearAllAuditLogs
                 )
             }
         }
@@ -378,38 +240,217 @@ private fun AdminOverviewTab(
 }
 
 @Composable
-private fun AdminKpiCard(title: String, value: String, subtitle: String, color: Color, modifier: Modifier) {
-    HoloGlassCard(modifier = modifier, accentColor = color, secondaryAccent = MidnightNavy) {
-        Text(title, style = MaterialTheme.typography.labelSmall, color = MutedSlate)
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = color, fontWeight = FontWeight.Bold)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SoftWhite)
+private fun AdminHubMenuPage(
+    users: List<UserProfile>,
+    tournaments: List<Tournament>,
+    deposits: List<DiamondRequest>,
+    withdrawals: List<WithdrawalRequest>,
+    tickets: List<SupportTicket>,
+    coupons: List<Coupon>,
+    events: List<EventItem>,
+    news: List<NewsItem>,
+    ads: List<Advertisement>,
+    results: List<MatchResult>,
+    auditLogs: List<AdminAuditLog>,
+    onSelectPage: (AdminPage) -> Unit
+) {
+    val totalFCoins = remember(users) { users.sumOf { it.novaCoins } }
+    val pendingDeposits = remember(deposits) { deposits.count { it.status == "PENDING" } }
+    val pendingWithdrawals = remember(withdrawals) { withdrawals.count { it.status in listOf("PENDING", "APPROVED", "PROCESSING") } }
+    val openTickets = remember(tickets) { tickets.count { it.status in listOf("OPEN", "IN_REVIEW", "WAITING_FOR_USER") } }
+    val activeTours = remember(tournaments) { tournaments.count { it.status !in listOf("COMPLETED", "CANCELLED") } }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            HoloGlassCard(accentColor = SilverLight, secondaryAccent = ElectricCyan) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("ARENA CIRCULATION", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
+                        FCoinBadge(amount = totalFCoins, label = "F Coins", coinSize = 28.dp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("${users.size} Players", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                        Text("$activeTours Active Matches", style = MaterialTheme.typography.labelSmall, color = SuccessGreen)
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "OPEN A DEDICATED SECTION",
+                style = MaterialTheme.typography.labelLarge,
+                color = ElectricCyan
+            )
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AdminHubTile(
+                    title = "Deposits",
+                    subtitle = "JazzCash F Coin proofs",
+                    badge = if (pendingDeposits > 0) "$pendingDeposits PENDING" else "${deposits.size} TOTAL",
+                    icon = Icons.Filled.ReceiptLong,
+                    accent = if (pendingDeposits > 0) PremiumGold else ElectricCyan,
+                    modifier = Modifier.weight(1f).testTag("admin_hub_deposits"),
+                    onClick = { onSelectPage(AdminPage.DEPOSITS) }
+                )
+                AdminHubTile(
+                    title = "Withdrawals",
+                    subtitle = "F Coin cashouts",
+                    badge = if (pendingWithdrawals > 0) "$pendingWithdrawals PENDING" else "${withdrawals.size} TOTAL",
+                    icon = Icons.Filled.AccountBalanceWallet,
+                    accent = if (pendingWithdrawals > 0) ErrorRed else SuccessGreen,
+                    modifier = Modifier.weight(1f).testTag("admin_hub_withdrawals"),
+                    onClick = { onSelectPage(AdminPage.WITHDRAWALS) }
+                )
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AdminHubTile(
+                    title = "Tournaments",
+                    subtitle = "Matches, rooms & winners",
+                    badge = "$activeTours ACTIVE",
+                    icon = Icons.Filled.EmojiEvents,
+                    accent = NeonViolet,
+                    modifier = Modifier.weight(1f).testTag("admin_hub_tournaments"),
+                    onClick = { onSelectPage(AdminPage.TOURNAMENTS) }
+                )
+                AdminHubTile(
+                    title = "Match Results",
+                    subtitle = "Payouts & standings",
+                    badge = "${results.size} LOGGED",
+                    icon = Icons.Filled.Scoreboard,
+                    accent = SuccessGreen,
+                    modifier = Modifier.weight(1f).testTag("admin_hub_results"),
+                    onClick = { onSelectPage(AdminPage.RESULTS) }
+                )
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AdminHubTile(
+                    title = "Players & IDs",
+                    subtitle = "Lookup, coins & bans",
+                    badge = "${users.size} USERS",
+                    icon = Icons.Filled.Group,
+                    accent = ElectricCyan,
+                    modifier = Modifier.weight(1f).testTag("admin_hub_players"),
+                    onClick = { onSelectPage(AdminPage.PLAYERS) }
+                )
+                AdminHubTile(
+                    title = "Coupon Vault",
+                    subtitle = "F Coin promo codes",
+                    badge = "${coupons.count { it.active }} ACTIVE",
+                    icon = Icons.Filled.ConfirmationNumber,
+                    accent = PremiumGold,
+                    modifier = Modifier.weight(1f).testTag("admin_hub_coupons"),
+                    onClick = { onSelectPage(AdminPage.COUPONS) }
+                )
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AdminHubTile(
+                    title = "Events & News",
+                    subtitle = "Banners & updates",
+                    badge = "${events.size + news.size + ads.size} ITEMS",
+                    icon = Icons.Filled.Campaign,
+                    accent = PlasmaBlue,
+                    modifier = Modifier.weight(1f).testTag("admin_hub_content"),
+                    onClick = { onSelectPage(AdminPage.CONTENT) }
+                )
+                AdminHubTile(
+                    title = "Support Inbox",
+                    subtitle = "Help tickets & chat",
+                    badge = if (openTickets > 0) "$openTickets OPEN" else "${tickets.size} TOTAL",
+                    icon = Icons.Filled.SupportAgent,
+                    accent = if (openTickets > 0) NeonViolet else ElectricCyan,
+                    modifier = Modifier.weight(1f).testTag("admin_hub_support"),
+                    onClick = { onSelectPage(AdminPage.SUPPORT) }
+                )
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AdminHubTile(
+                    title = "App Settings",
+                    subtitle = "JazzCash & config",
+                    badge = "LIVE",
+                    icon = Icons.Filled.Settings,
+                    accent = ElectricCyan,
+                    modifier = Modifier.weight(1f).testTag("admin_hub_settings"),
+                    onClick = { onSelectPage(AdminPage.SETTINGS) }
+                )
+                AdminHubTile(
+                    title = "Audit Logs",
+                    subtitle = "Action history & clear",
+                    badge = "${auditLogs.size} LOGS",
+                    icon = Icons.Filled.History,
+                    accent = MutedSlate,
+                    modifier = Modifier.weight(1f).testTag("admin_hub_audit"),
+                    onClick = { onSelectPage(AdminPage.AUDIT_LOGS) }
+                )
+            }
+        }
+
+        item {
+            AdminHubTile(
+                title = "F Coin Leaderboard",
+                subtitle = "Top coin holders ranked by F Coins",
+                badge = "${users.size} RANKED",
+                icon = Icons.Filled.Leaderboard,
+                accent = PremiumGold,
+                modifier = Modifier.fillMaxWidth().testTag("admin_hub_leaderboard"),
+                onClick = { onSelectPage(AdminPage.LEADERBOARD) }
+            )
+        }
     }
 }
 
 @Composable
-private fun EconomyBarChart(items: List<Triple<String, Long, Color>>, maxVal: Float) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.forEach { (label, amount, color) ->
-            val ratio = (amount.toFloat() / maxVal).coerceIn(0.06f, 1f)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(label, style = MaterialTheme.typography.bodySmall, color = SoftWhite)
-                    Text("$amount", style = MaterialTheme.typography.labelLarge, color = color)
-                }
-                Canvas(modifier = Modifier.fillMaxWidth().height(10.dp)) {
-                    drawRoundRect(
-                        color = ElevatedNavy,
-                        size = Size(size.width, size.height),
-                        cornerRadius = CornerRadius(12f, 12f)
-                    )
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset.Zero,
-                        size = Size(size.width * ratio, size.height),
-                        cornerRadius = CornerRadius(12f, 12f)
-                    )
-                }
+private fun AdminHubTile(
+    title: String,
+    subtitle: String,
+    badge: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    HoloGlassCard(
+        modifier = modifier.heightIn(min = 122.dp),
+        accentColor = accent,
+        secondaryAccent = MidnightNavy,
+        onClick = onClick
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(26.dp))
+                StatusChip(label = badge, color = accent)
             }
+            Text(title, style = MaterialTheme.typography.titleMedium, color = SoftWhite, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MutedSlate)
         }
     }
 }
@@ -421,8 +462,8 @@ private fun AdminTournamentsTab(
     observeParticipants: (String) -> Flow<List<TournamentParticipant>>,
     observeRoomCredentials: (String) -> Flow<RoomSecret?>,
     onSaveTournament: (
-        String?, String, String, String, String, String, Long, Long, Long, Long,
-        String, String, Long, String, String, Boolean, Long, String, String, String, String, String, () -> Unit
+        String?, String, String, String, String, Long, Long, Long, Long,
+        String, String, Long, String, String, String, String, String, String, String, () -> Unit
     ) -> Unit,
     onDeleteTournament: (String, String) -> Unit,
     onRemoveParticipant: (Tournament, TournamentParticipant, String) -> Unit,
@@ -455,7 +496,7 @@ private fun AdminTournamentsTab(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(t.title, style = MaterialTheme.typography.titleMedium, color = SoftWhite)
                         Text(
-                            "${t.mapName} • ${t.teamSizeType} • ${t.joinedPlayers}/${t.maxPlayers} • Fee: ${t.entryFee} ${if (t.entryCurrency == "NOVA_COIN") "COINS" else "DM"}",
+                            "${t.mapName} • ${t.teamSizeType} • ${t.joinedPlayers}/${t.maxPlayers} • Fee: ${t.entryFee} F Coins",
                             style = MaterialTheme.typography.bodySmall,
                             color = MutedSlate
                         )
@@ -464,9 +505,9 @@ private fun AdminTournamentsTab(
                             style = MaterialTheme.typography.labelSmall,
                             color = if (secret != null) SuccessGreen else PremiumGold
                         )
-                        if (t.winnerTitle.isNotBlank()) {
+                        if (t.winnerIgn.isNotBlank()) {
                             Text(
-                                "Winner: ${t.winnerIgn} (${t.winnerTitle})",
+                                "Winner: ${t.winnerIgn}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = PremiumGold,
                                 fontWeight = FontWeight.Bold
@@ -488,7 +529,10 @@ private fun AdminTournamentsTab(
                         accentColor = ElectricCyan,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { onDeleteTournament(t.id, "Removed by admin") }) {
+                    IconButton(onClick = {
+                        SoundEffectsManager.playClick()
+                        onDeleteTournament(t.id, "Removed by admin")
+                    }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Delete tournament", tint = ErrorRed)
                     }
                 }
@@ -515,10 +559,10 @@ private fun AdminTournamentsTab(
             existing = editingTournament,
             existingSecret = existingSecret,
             isBusy = isBusy,
-            onSave = { title, mode, map, team, cur, fee, prize, kill, maxP, date, time, tsMillis, status, rules, vipOnly, vipDisc, thumb, rId, rPass, rOpen, rInstr ->
+            onSave = { title, mode, map, team, fee, prize, kill, maxP, date, time, tsMillis, status, rules, thumb, rId, rPass, rOpen, rInstr ->
                 onSaveTournament(
-                    editingTournament?.id, title, mode, map, team, cur, fee, prize, kill, maxP,
-                    date, time, tsMillis, status, rules, vipOnly, vipDisc, thumb, rId, rPass, rOpen, rInstr
+                    editingTournament?.id, title, mode, map, team, fee, prize, kill, maxP,
+                    date, time, tsMillis, status, rules, thumb, rId, rPass, rOpen, rInstr
                 ) {
                     showCreateDialog = false
                     editingTournament = null
@@ -549,10 +593,13 @@ private fun AdminTournamentsTab(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("${p.freeFireIgn} (UID: ${p.freeFireUid})", style = MaterialTheme.typography.bodyMedium, color = SoftWhite)
-                                    Text("${p.status} • Paid ${p.feePaid} ${p.currencyUsed}", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
+                                    Text("${p.status} • Paid ${p.feePaid} F Coins", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
                                 }
                                 if (p.status == "REGISTERED") {
-                                    TextButton(onClick = { onRemoveParticipant(tour, p, "Removed & refunded by admin") }) {
+                                    TextButton(onClick = {
+                                        SoundEffectsManager.playClick()
+                                        onRemoveParticipant(tour, p, "Removed & refunded by admin")
+                                    }) {
                                         Text("REFUND", color = ErrorRed)
                                     }
                                 }
@@ -574,6 +621,7 @@ private fun AdminTournamentsTab(
             isBusy = isBusy,
             onConfirmWinner = { participant, winnerTitle, prizeAmount, kills, points, note ->
                 onDecideWinner(tour, participant, winnerTitle, prizeAmount, kills, points, note) {
+                    SoundEffectsManager.playVictoryFanfare()
                     decideWinnerFor = null
                 }
             },
@@ -591,11 +639,9 @@ private fun DecideWinnerDialog(
     onDismiss: () -> Unit
 ) {
     var selectedParticipant by remember(participants) { mutableStateOf(participants.firstOrNull()) }
-    var winnerTitle by remember(tournament.id) { mutableStateOf(tournament.winnerTitle.ifBlank { "${tournament.title} Champion" }) }
-    var prizePkr by remember(tournament.id) { mutableStateOf(tournament.prizePool.toString()) }
+    var prizeCoins by remember(tournament.id) { mutableStateOf(tournament.prizePool.toString()) }
     var kills by remember { mutableStateOf("8") }
-    var points by remember { mutableStateOf("50") }
-    var note by remember { mutableStateOf("Official Match Champion") }
+    var note by remember { mutableStateOf("Official Match Winner") }
 
     Dialog(onDismissRequest = onDismiss) {
         HoloGlassCard(accentColor = PremiumGold, secondaryAccent = SuccessGreen) {
@@ -603,9 +649,9 @@ private fun DecideWinnerDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("DECIDE WINNER — ${tournament.title}", style = MaterialTheme.typography.titleMedium, color = PremiumGold)
+                Text("SELECT WINNER — ${tournament.title}", style = MaterialTheme.typography.titleMedium, color = PremiumGold)
                 Text(
-                    "Select the winning player to mark this tournament Completed, credit prize PKR, and place the Winner Title in their Profile.",
+                    "Select the winning player to mark this tournament Completed and credit their F Coin prize.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSlate
                 )
@@ -617,39 +663,29 @@ private fun DecideWinnerDialog(
                         items(participants, key = { it.id }) { p ->
                             FilterChip(
                                 selected = selectedParticipant?.id == p.id,
-                                onClick = { selectedParticipant = p },
+                                onClick = {
+                                    SoundEffectsManager.playClick()
+                                    selectedParticipant = p
+                                },
                                 label = { Text("${p.freeFireIgn} (${p.freeFireUid})") }
                             )
                         }
                     }
-                    OutlinedTextField(
-                        value = winnerTitle,
-                        onValueChange = { winnerTitle = it },
-                        label = { Text("Winner Title (e.g. Booyah King)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("decide_winner_title_input")
-                    )
-                    OutlinedTextField(
-                        value = prizePkr,
-                        onValueChange = { prizePkr = it.filter(Char::isDigit) },
-                        label = { Text("Prize PKR") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = prizeCoins,
+                            onValueChange = { prizeCoins = it.filter(Char::isDigit) },
+                            label = { Text("Prize (F Coins)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
                         OutlinedTextField(
                             value = kills,
                             onValueChange = { kills = it.filter(Char::isDigit) },
                             label = { Text("Kills") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = points,
-                            onValueChange = { points = it.filter(Char::isDigit) },
-                            label = { Text("Points") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -664,20 +700,20 @@ private fun DecideWinnerDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CyberOutlinedButton(text = "CANCEL", onClick = onDismiss, modifier = Modifier.weight(1f))
                     CyberNeonButton(
-                        text = "CROWN WINNER",
+                        text = "CONFIRM WINNER",
                         onClick = {
                             selectedParticipant?.let { p ->
                                 onConfirmWinner(
                                     p,
-                                    winnerTitle,
-                                    prizePkr.toLongOrNull() ?: 0L,
+                                    "",
+                                    prizeCoins.toLongOrNull() ?: 0L,
                                     kills.toLongOrNull() ?: 0L,
-                                    points.toLongOrNull() ?: 0L,
+                                    0L,
                                     note
                                 )
                             }
                         },
-                        enabled = !isBusy && selectedParticipant != null && winnerTitle.trim().length >= 2,
+                        enabled = !isBusy && selectedParticipant != null,
                         loading = isBusy,
                         modifier = Modifier.weight(1f),
                         testTag = "confirm_decide_winner_button",
@@ -738,7 +774,7 @@ private fun TournamentEditorDialog(
     existing: Tournament?,
     existingSecret: RoomSecret?,
     isBusy: Boolean,
-    onSave: (String, String, String, String, String, Long, Long, Long, Long, String, String, Long, String, String, Boolean, Long, String, String, String, String, String) -> Unit,
+    onSave: (String, String, String, String, Long, Long, Long, Long, String, String, Long, String, String, String, String, String, String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val todayStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
@@ -748,7 +784,6 @@ private fun TournamentEditorDialog(
     var mode by remember(existing?.id) { mutableStateOf(existing?.gameMode ?: "Battle Royale") }
     var map by remember(existing?.id) { mutableStateOf(existing?.mapName ?: "Bermuda") }
     var teamSize by remember(existing?.id) { mutableStateOf(existing?.teamSizeType ?: "SOLO") }
-    var currency by remember(existing?.id) { mutableStateOf(existing?.entryCurrency ?: "DIAMONDS") }
     var entryFee by remember(existing?.id) { mutableStateOf((existing?.entryFee ?: 50L).toString()) }
     var prizePool by remember(existing?.id) { mutableStateOf((existing?.prizePool ?: 1500L).toString()) }
     var maxPlayers by remember(existing?.id) { mutableStateOf((existing?.maxPlayers ?: 48L).toString()) }
@@ -758,8 +793,6 @@ private fun TournamentEditorDialog(
     var amPm by remember(existing?.id) { mutableStateOf(initialTime.third) }
     var status by remember(existing?.id) { mutableStateOf(existing?.status ?: "UPCOMING") }
     var rules by remember(existing?.id) { mutableStateOf(existing?.rules ?: "No hacks or emulators. Follow slot rules.") }
-    var vipOnly by remember(existing?.id) { mutableStateOf(existing?.vipOnly ?: false) }
-    var vipDiscount by remember(existing?.id) { mutableStateOf((existing?.vipDiscountPercent ?: 20L).toString()) }
     var roomId by remember(existingSecret?.roomId) { mutableStateOf(existingSecret?.roomId ?: "") }
     var roomPassword by remember(existingSecret?.roomPassword) { mutableStateOf(existingSecret?.roomPassword ?: "") }
     var roomOpening by remember(existingSecret?.openingTime) { mutableStateOf(existingSecret?.openingTime ?: "08:45 PM") }
@@ -784,21 +817,19 @@ private fun TournamentEditorDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("SOLO", "DUO", "SQUAD").forEach { t ->
-                        FilterChip(selected = teamSize == t, onClick = { teamSize = t }, label = { Text(t) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("DIAMONDS", "NOVA_COIN").forEach { c ->
                         FilterChip(
-                            selected = currency == c,
-                            onClick = { currency = c },
-                            label = { Text(if (c == "NOVA_COIN") "F COIN" else c) }
+                            selected = teamSize == t,
+                            onClick = {
+                                SoundEffectsManager.playClick()
+                                teamSize = t
+                            },
+                            label = { Text(t) }
                         )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = entryFee, onValueChange = { entryFee = it.filter(Char::isDigit) }, label = { Text("Entry Fee") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = prizePool, onValueChange = { prizePool = it.filter(Char::isDigit) }, label = { Text("Prize Pool (PKR)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = entryFee, onValueChange = { entryFee = it.filter(Char::isDigit) }, label = { Text("Entry Fee (F Coins)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = prizePool, onValueChange = { prizePool = it.filter(Char::isDigit) }, label = { Text("Prize Pool (F Coins)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(
                     value = maxPlayers,
@@ -836,33 +867,31 @@ private fun TournamentEditorDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Hour 1..12
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
-                                    onClick = { hour12 = if (hour12 <= 1) 12 else hour12 - 1 },
+                                    onClick = { SoundEffectsManager.playClick(); hour12 = if (hour12 <= 1) 12 else hour12 - 1 },
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(Icons.Filled.Remove, contentDescription = "Decrease hour", tint = SoftWhite)
                                 }
                                 Text(String.format(Locale.US, "%02d h", hour12), style = MaterialTheme.typography.titleSmall, color = SoftWhite)
                                 IconButton(
-                                    onClick = { hour12 = if (hour12 >= 12) 1 else hour12 + 1 },
+                                    onClick = { SoundEffectsManager.playClick(); hour12 = if (hour12 >= 12) 1 else hour12 + 1 },
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(Icons.Filled.Add, contentDescription = "Increase hour", tint = SoftWhite)
                                 }
                             }
-                            // Minute 00..59 (step 5)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
-                                    onClick = { minute = if (minute < 5) 55 else minute - 5 },
+                                    onClick = { SoundEffectsManager.playClick(); minute = if (minute < 5) 55 else minute - 5 },
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(Icons.Filled.Remove, contentDescription = "Decrease minute", tint = SoftWhite)
                                 }
                                 Text(String.format(Locale.US, "%02d m", minute), style = MaterialTheme.typography.titleSmall, color = SoftWhite)
                                 IconButton(
-                                    onClick = { minute = (minute + 5) % 60 },
+                                    onClick = { SoundEffectsManager.playClick(); minute = (minute + 5) % 60 },
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(Icons.Filled.Add, contentDescription = "Increase minute", tint = SoftWhite)
@@ -873,7 +902,7 @@ private fun TournamentEditorDialog(
                             listOf("AM", "PM").forEach { period ->
                                 FilterChip(
                                     selected = amPm == period,
-                                    onClick = { amPm = period },
+                                    onClick = { SoundEffectsManager.playClick(); amPm = period },
                                     label = { Text(period) },
                                     modifier = Modifier.testTag("time_period_${period.lowercase()}")
                                 )
@@ -881,7 +910,7 @@ private fun TournamentEditorDialog(
                             listOf(0, 15, 30, 45).forEach { m ->
                                 FilterChip(
                                     selected = minute == m,
-                                    onClick = { minute = m },
+                                    onClick = { SoundEffectsManager.playClick(); minute = m },
                                     label = { Text(String.format(Locale.US, ":%02d", m), style = MaterialTheme.typography.labelSmall) }
                                 )
                             }
@@ -892,14 +921,13 @@ private fun TournamentEditorDialog(
                 Text("MATCH STATUS", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(TournamentStatus.entries) { s ->
-                        FilterChip(selected = status == s.name, onClick = { status = s.name }, label = { Text(s.label, style = MaterialTheme.typography.labelSmall) })
+                        FilterChip(
+                            selected = status == s.name,
+                            onClick = { SoundEffectsManager.playClick(); status = s.name },
+                            label = { Text(s.label, style = MaterialTheme.typography.labelSmall) }
+                        )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("VIP Only Lobby", style = MaterialTheme.typography.bodySmall, color = SoftWhite)
-                    Switch(checked = vipOnly, onCheckedChange = { vipOnly = it })
-                }
-                OutlinedTextField(value = vipDiscount, onValueChange = { vipDiscount = it.filter(Char::isDigit) }, label = { Text("VIP Discount %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = rules, onValueChange = { rules = it }, label = { Text("Rules") }, minLines = 2, modifier = Modifier.fillMaxWidth())
 
                 HorizontalDivider(color = ElevatedNavy)
@@ -916,14 +944,14 @@ private fun TournamentEditorDialog(
                     CyberNeonButton(
                         text = "SAVE MATCH",
                         onClick = {
+                            SoundEffectsManager.playSuccess()
                             val thumb = if (map.contains("purgatory", ignoreCase = true)) "purgatory" else if (map.contains("bermuda", ignoreCase = true)) "bermuda" else "arena"
                             val tsMillis = buildMatchTimestampMillis(matchDate, hour12, minute, amPm)
                             onSave(
-                                title, mode, map, teamSize, currency,
+                                title, mode, map, teamSize,
                                 entryFee.toLongOrNull() ?: 0L, prizePool.toLongOrNull() ?: 0L,
                                 0L, maxPlayers.toLongOrNull() ?: 48L,
-                                matchDate, formatted12hTime, tsMillis, status, rules, vipOnly,
-                                vipDiscount.toLongOrNull() ?: 20L, thumb,
+                                matchDate, formatted12hTime, tsMillis, status, rules, thumb,
                                 roomId, roomPassword, roomOpening, roomInstructions
                             )
                         },
@@ -944,7 +972,8 @@ private fun AdminResultsTab(
     results: List<MatchResult>,
     isBusy: Boolean,
     observeParticipants: (String) -> Flow<List<TournamentParticipant>>,
-    onPublishResult: (Tournament, TournamentParticipant, Long, Long, Long, Long, String, () -> Unit) -> Unit
+    onPublishResult: (Tournament, TournamentParticipant, Long, Long, Long, Long, String, () -> Unit) -> Unit,
+    onClearAllMatchResults: () -> Unit
 ) {
     var selectedTournament by remember { mutableStateOf<Tournament?>(tournaments.firstOrNull()) }
     val participantsFlow = remember(selectedTournament?.id) {
@@ -959,6 +988,7 @@ private fun AdminResultsTab(
     var winningAmount by remember { mutableStateOf("500") }
     var note by remember { mutableStateOf("Booyah Champion") }
     var confirmPayout by remember { mutableStateOf(false) }
+    var confirmClearResults by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -967,13 +997,14 @@ private fun AdminResultsTab(
     ) {
         item {
             HoloGlassCard(accentColor = SuccessGreen, secondaryAccent = ElectricCyan) {
-                Text("PUBLISH RESULT & CREDIT WINNINGS", style = MaterialTheme.typography.titleMedium, color = SoftWhite)
+                Text("PUBLISH RESULT & CREDIT F COINS", style = MaterialTheme.typography.titleMedium, color = SoftWhite)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(tournaments, key = { it.id }) { tour ->
                         FilterChip(
                             selected = selectedTournament?.id == tour.id,
                             onClick = {
+                                SoundEffectsManager.playClick()
                                 selectedTournament = tour
                                 selectedParticipant = null
                             },
@@ -990,7 +1021,10 @@ private fun AdminResultsTab(
                         items(registered, key = { it.id }) { p ->
                             FilterChip(
                                 selected = selectedParticipant?.id == p.id,
-                                onClick = { selectedParticipant = p },
+                                onClick = {
+                                    SoundEffectsManager.playClick()
+                                    selectedParticipant = p
+                                },
                                 label = { Text("${p.freeFireIgn} (${p.freeFireUid})") }
                             )
                         }
@@ -1004,13 +1038,13 @@ private fun AdminResultsTab(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = points, onValueChange = { points = it.filter(Char::isDigit) }, label = { Text("Points") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = winningAmount, onValueChange = { winningAmount = it.filter(Char::isDigit) }, label = { Text("Payout PKR") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = winningAmount, onValueChange = { winningAmount = it.filter(Char::isDigit) }, label = { Text("Payout (F Coins)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Result Note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(modifier = Modifier.height(10.dp))
                 CyberNeonButton(
-                    text = "PREVIEW & DISTRIBUTE PRIZE",
+                    text = "PREVIEW & DISTRIBUTE F COINS",
                     onClick = { confirmPayout = true },
                     enabled = !isBusy && selectedTournament != null && selectedParticipant != null,
                     modifier = Modifier.fillMaxWidth(),
@@ -1020,6 +1054,29 @@ private fun AdminResultsTab(
                 )
             }
         }
+
+        if (results.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("PUBLISHED MATCH RESULTS (${results.size})", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
+                    TextButton(
+                        onClick = {
+                            SoundEffectsManager.playClick()
+                            confirmClearResults = true
+                        },
+                        enabled = !isBusy,
+                        modifier = Modifier.testTag("admin_clear_all_results_button")
+                    ) {
+                        Text("CLEAR ALL", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+
         items(results, key = { it.id }) { r ->
             HoloGlassCard(accentColor = PremiumGold, secondaryAccent = SuccessGreen) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1027,7 +1084,7 @@ private fun AdminResultsTab(
                         Text("${r.freeFireIgn} • #${r.placement}", style = MaterialTheme.typography.titleSmall, color = SoftWhite)
                         Text("${r.tournamentTitle} • ${r.kills} Kills • ${r.pointsEarned} Pts", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
                     }
-                    Text("PKR ${r.winningAmount}", style = MaterialTheme.typography.titleSmall, color = SuccessGreen, fontWeight = FontWeight.Bold)
+                    Text("+${r.winningAmount} F Coins", style = MaterialTheme.typography.titleSmall, color = SuccessGreen, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1036,17 +1093,20 @@ private fun AdminResultsTab(
     if (confirmPayout && selectedTournament != null && selectedParticipant != null) {
         AlertDialog(
             onDismissRequest = { confirmPayout = false },
-            title = { Text("Confirm Prize Distribution") },
+            containerColor = MidnightNavy,
+            title = { Text("Confirm F Coin Prize", color = SuccessGreen) },
             text = {
                 Text(
-                    "Credit PKR ${winningAmount.toLongOrNull() ?: 0L} to ${selectedParticipant?.freeFireIgn} " +
+                    "Credit ${winningAmount.toLongOrNull() ?: 0L} F Coins to ${selectedParticipant?.freeFireIgn} " +
                         "(Rank #${placement.toLongOrNull() ?: 1L}, ${kills.toLongOrNull() ?: 0L} kills) in ${selectedTournament?.title}? " +
-                        "This updates Winning Balance, Public Leaderboard, Notifications, and Audit Log atomically."
+                        "This updates their F Coin Wallet, Ranks, Notifications, and Audit Log atomically.",
+                    color = SoftWhite
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
+                        SoundEffectsManager.playCoinChime()
                         onPublishResult(
                             selectedTournament!!,
                             selectedParticipant!!,
@@ -1061,7 +1121,35 @@ private fun AdminResultsTab(
                 ) { Text("CONFIRM PAYOUT") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmPayout = false }) { Text("Cancel") }
+                TextButton(onClick = {
+                    SoundEffectsManager.playClick()
+                    confirmPayout = false
+                }) { Text("Cancel", color = MutedSlate) }
+            }
+        )
+    }
+
+    if (confirmClearResults) {
+        AlertDialog(
+            onDismissRequest = { confirmClearResults = false },
+            containerColor = MidnightNavy,
+            title = { Text("Clear All Match Results?", color = ErrorRed) },
+            text = { Text("This deletes published match result records from the history list.", color = SoftWhite) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        SoundEffectsManager.playSuccess()
+                        confirmClearResults = false
+                        onClearAllMatchResults()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = SoftWhite)
+                ) { Text("CLEAR ALL") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    SoundEffectsManager.playClick()
+                    confirmClearResults = false
+                }) { Text("Cancel", color = MutedSlate) }
             }
         )
     }

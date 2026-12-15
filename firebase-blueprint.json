@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private user account, Free Fire identity, Nova Coin/Diamond/Winning balances, VIP status, and tournament stats.",
+      "description": "Private user account, Free Fire identity, F Coin balance, and tournament stats.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -126,7 +126,7 @@
     },
     "DiamondRequest": {
       "title": "DiamondRequest",
-      "description": "JazzCash deposit request awaiting admin verification.",
+      "description": "JazzCash F Coin deposit request awaiting admin verification.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -148,7 +148,7 @@
     },
     "WithdrawalRequest": {
       "title": "WithdrawalRequest",
-      "description": "Winning balance withdrawal request.",
+      "description": "F Coin withdrawal request.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -262,7 +262,7 @@
     },
     "PlayerIdMapping": {
       "title": "PlayerIdMapping",
-      "description": "Unique MZ-prefixed Player ID lookup for admin VIP/warning/ban actions.",
+      "description": "Unique MZ-prefixed Player ID lookup for admin wallet, warning, and ban actions.",
       "type": "object",
       "properties": {
         "code": { "type": "string" },
@@ -462,11 +462,11 @@
     },
     "/diamond_requests/{requestId}": {
       "schema": { "$ref": "#/entities/DiamondRequest" },
-      "description": "JazzCash diamond deposit requests."
+      "description": "JazzCash F Coin deposit requests."
     },
     "/withdrawals/{withdrawalId}": {
       "schema": { "$ref": "#/entities/WithdrawalRequest" },
-      "description": "Winning balance withdrawal requests."
+      "description": "F Coin withdrawal requests."
     },
     "/transactions/{txId}": {
       "schema": { "$ref": "#/entities/WalletTransaction" },

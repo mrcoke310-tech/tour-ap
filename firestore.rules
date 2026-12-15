@@ -329,7 +329,7 @@ service cloud.firestore {
       return data.appName is string && data.appName.size() >= 2 && data.appName.size() <= 60 &&
              optStr(data, 'supportEmail', 160) &&
              data.referralBonus is int && data.referralBonus >= 0 && data.referralBonus <= 500 &&
-             data.vipDiscountPercent is int && data.vipDiscountPercent >= 0 && data.vipDiscountPercent <= 90 &&
+             optInt(data, 'vipDiscountPercent', 0, 90) &&
              (!('dailyRewards' in data) || (data.dailyRewards is list && data.dailyRewards.size() <= 7)) &&
              data.maintenanceMode is bool &&
              optStr(data, 'announcementBanner', 400) &&
@@ -381,18 +381,18 @@ service cloud.firestore {
          get(/databases/$(database)/documents/coupons/$(inc.lastCouponId)).data.rewardType != 'VIP' &&
          !exists(/databases/$(database)/documents/coupon_redemptions/$(inc.lastCouponId + '_' + userId)) &&
          existsAfter(/databases/$(database)/documents/coupon_redemptions/$(inc.lastCouponId + '_' + userId))) ||
-        // Action 6: One-time Referral Claim (5 Diamonds, single-use referral code)
-        (changed.hasOnly(['referredBy', 'diamonds', 'updatedAt']) &&
+        // Action 6: One-time Referral Claim (+5 F Coins / novaCoins, single-use referral code)
+        (changed.hasOnly(['referredBy', 'novaCoins', 'updatedAt']) &&
          ext.referredBy == '' &&
          inc.referredBy != '' &&
-         inc.diamonds == ext.diamonds + 5 &&
+         inc.novaCoins == ext.novaCoins + 5 &&
          !exists(/databases/$(database)/documents/referrals/$(userId)) &&
          existsAfter(/databases/$(database)/documents/referrals/$(userId))) ||
-        // Action 7: Referrer Bonus Claim (5 Diamonds, one-time)
-        (changed.hasOnly(['diamonds', 'lastCouponId', 'updatedAt']) &&
+        // Action 7: Referrer Bonus Claim (+5 F Coins / novaCoins, one-time)
+        (changed.hasOnly(['novaCoins', 'lastCouponId', 'updatedAt']) &&
          'lastCouponId' in inc &&
          isValidId(inc.lastCouponId) &&
-         inc.diamonds == ext.diamonds + 5 &&
+         inc.novaCoins == ext.novaCoins + 5 &&
          exists(/databases/$(database)/documents/referrals/$(inc.lastCouponId)) &&
          get(/databases/$(database)/documents/referrals/$(inc.lastCouponId)).data.referrerUid == userId &&
          !exists(/databases/$(database)/documents/transactions/$( 'tx_refclaim_' + inc.lastCouponId )) &&
@@ -531,7 +531,7 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        isValidWithdrawal(incoming());
-      allow delete: if isValidId(withdrawalId) && isAdmin();
+      allow delete: if isValidId(withdrawalId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
     }
 
     match /transactions/{txId} {
@@ -542,7 +542,8 @@ service cloud.firestore {
         (incoming().userId == request.auth.uid &&
          incoming().txType in ['TOURNAMENT_ENTRY', 'WITHDRAWAL_REQUEST', 'DAILY_REWARD', 'COUPON_REWARD', 'REFERRAL_BONUS'])
       );
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isValidId(txId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
     }
 
     match /coin_ledger/{entryId} {
@@ -553,7 +554,8 @@ service cloud.firestore {
         (incoming().userId == request.auth.uid &&
          incoming().entryType in ['DAILY_REWARD', 'COUPON_REWARD', 'REFERRAL_BONUS', 'TOURNAMENT_ENTRY', 'WITHDRAWAL_REQUEST'])
       );
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isValidId(entryId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
     }
 
     match /coupons/{couponId} {
@@ -725,7 +727,8 @@ service cloud.firestore {
       allow get: if isValidId(logId) && isAdmin();
       allow list: if isAdmin();
       allow create: if isValidId(logId) && isAdmin() && isValidAuditLog(incoming());
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
     }
   }
 }

@@ -12,82 +12,85 @@ object SoundEffectsManager {
     @Volatile
     var enabled: Boolean = true
 
-    private val executor = Executors.newSingleThreadExecutor { r ->
+    // Multi-worker pool ensures rapid button clicks never stall behind longer chimes
+    private val executor = Executors.newFixedThreadPool(4) { r ->
         Thread(r, "SK-SoundFX").apply { isDaemon = true }
     }
 
     private const val SAMPLE_RATE = 22050
 
-    fun playDiamondChime() {
-        playSequence(
-            listOf(
-                ToneSpec(987.77, 85, 0.24),   // B5
-                ToneSpec(1244.51, 85, 0.25),  // D#6
-                ToneSpec(1479.98, 95, 0.26),  // F#6
-                ToneSpec(1975.53, 220, 0.28)  // B6
-            ),
-            harmonic = true
-        )
-    }
-
+    /** Crisp double metallic coin-clink & sparkling currency chime when F Coins are credited or won. */
     fun playCoinChime() {
         playSequence(
             listOf(
-                ToneSpec(1318.51, 70, 0.25),  // E6
-                ToneSpec(1975.53, 180, 0.26)  // B6
+                ToneSpec(1567.98, 70, 0.30),  // Coin strike 1 (G6 + metallic shimmer)
+                ToneSpec(0.0, 14, 0.0),
+                ToneSpec(2093.00, 110, 0.32), // Coin strike 2 (C7)
+                ToneSpec(2637.02, 260, 0.30)  // Sparkling currency ring (E7)
             ),
-            harmonic = true
+            harmonic = true,
+            metallicCoin = true
         )
     }
 
+    /** Alias kept cleanly routed to F Coin chime. */
+    fun playDiamondChime() = playCoinChime()
+
+    /** Celebratory victory chord for tournament winner & rank rewards. */
     fun playVictoryFanfare() {
         playSequence(
             listOf(
-                ToneSpec(523.25, 100, 0.25),  // C5
-                ToneSpec(659.25, 100, 0.25),  // E5
-                ToneSpec(783.99, 110, 0.27),  // G5
-                ToneSpec(1046.50, 320, 0.30)  // C6
+                ToneSpec(523.25, 95, 0.26),   // C5
+                ToneSpec(659.25, 95, 0.26),   // E5
+                ToneSpec(783.99, 105, 0.28),  // G5
+                ToneSpec(1046.50, 290, 0.30)  // C6
             ),
             harmonic = true
         )
     }
 
+    /** Urgent dual alert pulse for match start / important alerts. */
     fun playTournamentAlert() {
         playSequence(
             listOf(
-                ToneSpec(880.0, 110, 0.28),
-                ToneSpec(0.0, 45, 0.0),
-                ToneSpec(880.0, 110, 0.28),
-                ToneSpec(1174.66, 260, 0.30)
+                ToneSpec(880.0, 100, 0.28),
+                ToneSpec(0.0, 40, 0.0),
+                ToneSpec(880.0, 100, 0.28),
+                ToneSpec(1174.66, 230, 0.30)
             ),
             harmonic = false
         )
     }
 
+    /** Crisp positive tick / checkmark sound for successful actions & approvals. */
     fun playSuccess() {
         playSequence(
             listOf(
-                ToneSpec(783.99, 80, 0.22),
-                ToneSpec(1046.50, 150, 0.24)
+                ToneSpec(880.00, 65, 0.24),   // A5
+                ToneSpec(1318.51, 145, 0.26)  // E6
             ),
             harmonic = true
         )
     }
 
+    /** Distinct descending wrong / cross / failed buzzer tone. */
     fun playError() {
         playSequence(
             listOf(
-                ToneSpec(329.63, 110, 0.22),
-                ToneSpec(261.63, 170, 0.22)
+                ToneSpec(369.99, 110, 0.27),  // F#4
+                ToneSpec(0.0, 28, 0.0),
+                ToneSpec(246.94, 185, 0.28)   // B3
             ),
-            harmonic = false
+            harmonic = false,
+            buzzHarmonic = true
         )
     }
 
+    /** Snappy futuristic cyber UI tap for every button, chip, tab, and back press. */
     fun playClick() {
         playSequence(
             listOf(
-                ToneSpec(920.0, 26, 0.12)
+                ToneSpec(1180.0, 28, 0.16)
             ),
             harmonic = false
         )
@@ -95,9 +98,15 @@ object SoundEffectsManager {
 
     private data class ToneSpec(val freqHz: Double, val durationMs: Int, val volume: Double)
 
-    private fun playSequence(tones: List<ToneSpec>, harmonic: Boolean) {
+    private fun playSequence(
+        tones: List<ToneSpec>,
+        harmonic: Boolean,
+        buzzHarmonic: Boolean = false,
+        metallicCoin: Boolean = false
+    ) {
         if (!enabled) return
         executor.execute {
+            var track: AudioTrack? = null
             try {
                 val totalSamples = tones.sumOf { (SAMPLE_RATE * it.durationMs) / 1000 }
                 if (totalSamples <= 0) return@execute
@@ -114,14 +123,20 @@ object SoundEffectsManager {
                         } else {
                             val t = i.toDouble() / SAMPLE_RATE
                             val progress = i.toDouble() / count.coerceAtLeast(1)
-                            val attack = (i / (SAMPLE_RATE * 0.008)).coerceAtMost(1.0)
-                            val decay = exp(-3.6 * progress)
+                            val attackSec = if (metallicCoin) 0.002 else 0.006
+                            val attack = (i / (SAMPLE_RATE * attackSec)).coerceAtMost(1.0)
+                            val decayRate = if (metallicCoin) 4.2 else 3.4
+                            val decay = exp(-decayRate * progress)
                             val env = attack * decay
                             val base = sin(2.0 * PI * tone.freqHz * t)
-                            val wave = if (harmonic) {
-                                0.72 * base + 0.28 * sin(2.0 * PI * (tone.freqHz * 2.0) * t)
-                            } else {
-                                base
+                            val wave = when {
+                                metallicCoin -> 0.52 * base +
+                                    0.28 * sin(2.0 * PI * (tone.freqHz * 1.502) * t) +
+                                    0.14 * sin(2.0 * PI * (tone.freqHz * 2.0) * t) +
+                                    0.06 * sin(2.0 * PI * (tone.freqHz * 2.756) * t)
+                                buzzHarmonic -> 0.65 * base + 0.35 * sin(2.0 * PI * (tone.freqHz * 1.5) * t)
+                                harmonic -> 0.72 * base + 0.28 * sin(2.0 * PI * (tone.freqHz * 2.0) * t)
+                                else -> base
                             }
                             val sample = (wave * env * tone.volume * Short.MAX_VALUE)
                                 .toInt()
@@ -132,7 +147,7 @@ object SoundEffectsManager {
                     offset += count
                 }
 
-                val track = AudioTrack.Builder()
+                track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_GAME)
@@ -152,12 +167,13 @@ object SoundEffectsManager {
 
                 track.write(buffer, 0, buffer.size)
                 track.play()
-                val playMs = tones.sumOf { it.durationMs }.toLong() + 60L
+                val playMs = tones.sumOf { it.durationMs }.toLong() + 45L
                 Thread.sleep(playMs)
                 track.stop()
-                track.release()
             } catch (_: Throwable) {
-                // Ignore audio hardware issues cleanly
+                // Ignore audio hardware limitations cleanly
+            } finally {
+                runCatching { track?.release() }
             }
         }
     }

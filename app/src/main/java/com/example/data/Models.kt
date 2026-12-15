@@ -33,12 +33,10 @@ enum class TeamSizeType(val label: String, val maxTeammates: Int) {
 }
 
 enum class CurrencyType(val label: String) {
-    DIAMONDS("Diamonds"),
     NOVA_COIN("F Coin");
 
     companion object {
-        fun fromRaw(raw: String): CurrencyType =
-            entries.firstOrNull { it.name == raw } ?: DIAMONDS
+        fun fromRaw(@Suppress("UNUSED_PARAMETER") raw: String): CurrencyType = NOVA_COIN
     }
 }
 
@@ -71,11 +69,10 @@ data class UserProfile(
     val referralCode: String = "",
     val referredBy: String = "",
     val accountStatus: String = "active",
+    val banReason: String = "",
+    val banExpiresAtMillis: Long = 0L,
     val lastWarningMessage: String = "",
     val warningCount: Long = 0L,
-    val vipActive: Boolean = false,
-    val vipExpiryMillis: Long = 0L,
-    val vipDiscountPercent: Long = 0L,
     val novaCoins: Long = 0L,
     val diamonds: Long = 0L,
     val winningBalance: Long = 0L,
@@ -90,10 +87,7 @@ data class UserProfile(
     val winnerTitles: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-) {
-    fun hasValidVip(nowMillis: Long = System.currentTimeMillis()): Boolean =
-        vipActive && (vipExpiryMillis == 0L || vipExpiryMillis > nowMillis)
-}
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -102,7 +96,6 @@ data class LeaderboardEntry(
     val userId: String = "",
     val username: String = "",
     val avatarUri: String = "",
-    val vipActive: Boolean = false,
     val fCoins: Long = 0L,
     val totalWinnings: Long = 0L,
     val totalWins: Long = 0L,
@@ -121,7 +114,7 @@ data class Tournament(
     val gameMode: String = "Battle Royale",
     val mapName: String = "Bermuda",
     val teamSizeType: String = "SOLO",
-    val entryCurrency: String = "DIAMONDS",
+    val entryCurrency: String = "NOVA_COIN",
     val entryFee: Long = 0L,
     val prizePool: Long = 0L,
     val perKillReward: Long = 0L,
@@ -132,8 +125,6 @@ data class Tournament(
     val matchTimestampMillis: Long = 0L,
     val status: String = "REGISTRATION_OPEN",
     val rules: String = "",
-    val vipOnly: Boolean = false,
-    val vipDiscountPercent: Long = 20L,
     val thumbnailKey: String = "bermuda",
     val winnerUserId: String = "",
     val winnerIgn: String = "",
@@ -144,7 +135,7 @@ data class Tournament(
     val remainingSlots: Long get() = (maxPlayers - joinedPlayers).coerceAtLeast(0L)
     val statusEnum: TournamentStatus get() = TournamentStatus.fromRaw(status)
     val teamTypeEnum: TeamSizeType get() = TeamSizeType.fromRaw(teamSizeType)
-    val currencyEnum: CurrencyType get() = CurrencyType.fromRaw(entryCurrency)
+    val currencyEnum: CurrencyType get() = CurrencyType.NOVA_COIN
 }
 
 @Keep
@@ -158,7 +149,7 @@ data class TournamentParticipant(
     val teamName: String = "",
     val teammates: List<String> = emptyList(),
     val feePaid: Long = 0L,
-    val currencyUsed: String = "DIAMONDS",
+    val currencyUsed: String = "NOVA_COIN",
     val status: String = "REGISTERED",
     val removalReason: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -195,7 +186,9 @@ data class DiamondRequest(
     val rejectionReason: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    val requestedFCoins: Long get() = amountDiamonds
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -204,7 +197,7 @@ data class WithdrawalRequest(
     val userId: String = "",
     val username: String = "",
     val amount: Long = 0L,
-    val sourceCurrency: String = "WINNINGS",
+    val sourceCurrency: String = "NOVA_COIN",
     val paymentMethod: String = "JazzCash",
     val accountHolderName: String = "",
     val accountNumber: String = "",
@@ -252,7 +245,6 @@ data class Coupon(
     val code: String = "",
     val rewardType: String = "NOVA_COIN",
     val rewardAmount: Long = 0L,
-    val vipDays: Long = 0L,
     val expiryMillis: Long = 0L,
     val usageLimit: Long = 100L,
     val usedCount: Long = 0L,
@@ -268,7 +260,7 @@ data class CouponRedemption(
     val userId: String = "",
     val couponId: String = "",
     val couponCode: String = "",
-    val rewardType: String = "",
+    val rewardType: String = "NOVA_COIN",
     val rewardAmount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null
 )
@@ -397,7 +389,7 @@ data class PaymentSettings(
     val jazzCashNumber: String = "03703540363",
     val jazzCashAccountName: String = "SK Tournaments Official",
     val jazzCashEnabled: Boolean = true,
-    val paymentInstructions: String = "Transfer the exact PKR amount to the active JazzCash account, copy your Transaction ID (TID), and attach payment proof. Deposits are verified manually by an admin.",
+    val paymentInstructions: String = "Send the exact amount for your requested F Coins to the active JazzCash account, enter your Transaction ID (TID), and upload your receipt screenshot.",
     val supportedDepositMethods: List<String> = listOf("JazzCash"),
     val supportedWithdrawalMethods: List<String> = listOf("JazzCash", "EasyPaisa", "Bank Transfer"),
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -410,7 +402,6 @@ data class AppSettings(
     val appName: String = "SK TOURNAMENTS",
     val supportEmail: String = "maazwali35@gmail.com",
     val referralBonus: Long = 5L,
-    val vipDiscountPercent: Long = 20L,
     val dailyRewards: List<Long> = listOf(10L, 15L, 20L, 30L, 40L, 50L, 100L),
     val maintenanceMode: Boolean = false,
     val announcementBanner: String = "",
@@ -430,3 +421,12 @@ data class AdminAuditLog(
     val details: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
+
+data class PlayerLookupSummary(
+    val player: UserProfile,
+    val latestWithdrawals: List<WithdrawalRequest> = emptyList(),
+    val latestWithdrawalTransactions: List<WalletTransaction> = emptyList(),
+    val latestDepositTransactions: List<WalletTransaction> = emptyList(),
+    val latestDiamondRequests: List<DiamondRequest> = emptyList()
+)
+

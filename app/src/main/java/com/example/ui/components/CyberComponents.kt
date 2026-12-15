@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,10 +35,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.audio.SoundEffectsManager
 import com.example.ui.theme.*
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun CyberSpaceBackground(
@@ -275,33 +272,6 @@ fun FCoinBadge(
 }
 
 @Composable
-fun DiamondBadge(
-    amount: Long,
-    label: String? = "DM",
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Diamond,
-            contentDescription = "Diamonds",
-            tint = PremiumGold,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = if (label != null) "$amount $label" else "$amount",
-            style = MaterialTheme.typography.labelLarge,
-            color = PremiumGold,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
 fun HoloGlassCard(
     modifier: Modifier = Modifier,
     accentColor: Color = ElectricCyan,
@@ -333,7 +303,10 @@ fun HoloGlassCard(
             shape = shape
         )
         .let {
-            if (onClick != null) it.clickable(onClick = onClick) else it
+            if (onClick != null) it.clickable {
+                SoundEffectsManager.playClick()
+                onClick()
+            } else it
         }
 
     Column(
@@ -354,7 +327,10 @@ fun CyberNeonButton(
     secondaryColor: Color = PlasmaBlue
 ) {
     Button(
-        onClick = onClick,
+        onClick = {
+            SoundEffectsManager.playClick()
+            onClick()
+        },
         enabled = enabled && !loading,
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -413,7 +389,10 @@ fun CyberOutlinedButton(
     enabled: Boolean = true
 ) {
     OutlinedButton(
-        onClick = onClick,
+        onClick = {
+            SoundEffectsManager.playClick()
+            onClick()
+        },
         enabled = enabled,
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -510,6 +489,11 @@ fun CoinRewardRevealOverlay(
     amount: Long?,
     onDismiss: () -> Unit
 ) {
+    LaunchedEffect(amount) {
+        if (amount != null) {
+            SoundEffectsManager.playCoinChime()
+        }
+    }
     AnimatedVisibility(
         visible = amount != null,
         enter = fadeIn() + scaleIn(initialScale = 0.8f),
@@ -520,7 +504,10 @@ fun CoinRewardRevealOverlay(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(DeepSpaceBlack.copy(alpha = 0.82f))
-                    .clickable(onClick = onDismiss),
+                    .clickable {
+                        SoundEffectsManager.playClick()
+                        onDismiss()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 HoloGlassCard(
@@ -567,3 +554,67 @@ fun CoinRewardRevealOverlay(
         }
     }
 }
+
+/**
+ * Reserved adaptive banner slot for Google AdMob (e.g., 320x50 / 320x100).
+ * Swap the inner placeholder Box with AndroidView { AdView(context) } once AdMob App ID and Unit ID are configured.
+ */
+@Composable
+fun GoogleAdBannerSlot(
+    placementTag: String,
+    modifier: Modifier = Modifier,
+    height: Dp = 76.dp
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .testTag(placementTag),
+        shape = RoundedCornerShape(14.dp),
+        color = MidnightNavy.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.28f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = ElectricCyan.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = "AD",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ElectricCyan,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "GOOGLE ADS BANNER SPACE",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SoftWhite,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Adaptive AdMob slot ready • $placementTag",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedSlate
+                    )
+                }
+            }
+            StatusChip(label = "SPONSORED", color = MutedSlate)
+        }
+    }
+}
+

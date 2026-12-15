@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -23,10 +24,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.audio.SoundEffectsManager
 import com.example.data.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
@@ -39,11 +42,13 @@ fun HomeScreen(
     notifications: List<AppNotification>,
     lowMotionMode: Boolean,
     isAdminUser: Boolean,
+    isBusy: Boolean,
     onOpenNotifications: () -> Unit,
     onOpenTournaments: () -> Unit,
     onOpenWallet: () -> Unit,
     onOpenProfile: () -> Unit,
     onSelectTournament: (Tournament) -> Unit,
+    onSaveQuickSetup: (username: String, fullName: String, phone: String, ffUid: String, ffIgn: String) -> Unit,
     onOpenAdminPanel: () -> Unit
 ) {
     val unreadCount = remember(notifications) { notifications.count { !it.read } }
@@ -65,7 +70,6 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    val vipActive = user?.hasValidVip() == true
                     Box(
                         modifier = Modifier
                             .size(46.dp)
@@ -73,13 +77,13 @@ fun HomeScreen(
                             .background(ElevatedNavy)
                             .border(
                                 width = 2.dp,
-                                brush = Brush.linearGradient(
-                                    if (vipActive) listOf(PremiumGold, NeonViolet)
-                                    else listOf(ElectricCyan, PlasmaBlue)
-                                ),
+                                brush = Brush.linearGradient(listOf(ElectricCyan, PlasmaBlue)),
                                 shape = CircleShape
                             )
-                            .clickable(onClick = onOpenProfile),
+                            .clickable {
+                                SoundEffectsManager.playClick()
+                                onOpenProfile()
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         if (!user?.avatarUri.isNullOrBlank()) {
@@ -100,21 +104,13 @@ fun HomeScreen(
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = (user?.username ?: "PLAYER").uppercase(),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = SoftWhite,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (vipActive) {
-                                StatusChip(label = "VIP", color = PremiumGold)
-                            }
-                        }
+                        Text(
+                            text = (user?.username ?: "PLAYER").uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SoftWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             text = if (!user?.freeFireIgn.isNullOrBlank()) "IGN: ${user?.freeFireIgn}" else "SK TOURNAMENTS",
                             style = MaterialTheme.typography.bodySmall,
@@ -129,9 +125,12 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Silver F Coin Balance right next to Notification Bell (no 'F' text suffix)
+                    // Silver F Coin Balance right next to Notification Bell
                     Surface(
-                        onClick = onOpenWallet,
+                        onClick = {
+                            SoundEffectsManager.playClick()
+                            onOpenWallet()
+                        },
                         shape = RoundedCornerShape(20.dp),
                         color = ElevatedNavy.copy(alpha = 0.92f),
                         border = BorderStroke(1.dp, SilverMid.copy(alpha = 0.65f)),
@@ -152,7 +151,10 @@ fun HomeScreen(
 
                     if (isAdminUser) {
                         FilledTonalIconButton(
-                            onClick = onOpenAdminPanel,
+                            onClick = {
+                                SoundEffectsManager.playClick()
+                                onOpenAdminPanel()
+                            },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("open_admin_panel_button"),
@@ -175,7 +177,10 @@ fun HomeScreen(
                         }
                     ) {
                         IconButton(
-                            onClick = onOpenNotifications,
+                            onClick = {
+                                SoundEffectsManager.playClick()
+                                onOpenNotifications()
+                            },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("notifications_button")
@@ -187,6 +192,54 @@ fun HomeScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Rectangular Game Banner Image below Coins & Notification header
+        item {
+            val bannerShape = RoundedCornerShape(16.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(bannerShape)
+                    .border(
+                        width = 1.5.dp,
+                        brush = Brush.linearGradient(listOf(ElectricCyan.copy(alpha = 0.8f), NeonViolet.copy(alpha = 0.7f))),
+                        shape = bannerShape
+                    )
+                    .testTag("home_game_banner_image")
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_ff_home_banner),
+                    contentDescription = "SK Tournaments Battle Arena",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Transparent, DeepSpaceBlack.copy(alpha = 0.78f))
+                            )
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusChip(label = "SK ARENA", color = ElectricCyan)
+                    Text(
+                        text = "SOLO • DUO • SQUAD LOBBIES",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SoftWhite,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -218,6 +271,25 @@ fun HomeScreen(
             }
         }
 
+        // First-time Player Setup card when Free Fire UID is not yet linked
+        if (user != null && user.freeFireUid.isBlank() && !isAdminUser) {
+            item {
+                QuickPlayerSetupCard(
+                    user = user,
+                    isBusy = isBusy,
+                    onSave = onSaveQuickSetup
+                )
+            }
+        }
+
+        // Dedicated Google Ads Banner Space in the middle of Home
+        item {
+            GoogleAdBannerSlot(
+                placementTag = "home_mid_google_ad_slot",
+                height = 80.dp
+            )
+        }
+
         // Admin-Created Matches Only
         item {
             SectionHeaderRow(
@@ -243,7 +315,106 @@ fun HomeScreen(
             items(activeMatches, key = { it.id }) { tour ->
                 TournamentSummaryCard(tournament = tour, onClick = { onSelectTournament(tour) })
             }
+            item {
+                GoogleAdBannerSlot(
+                    placementTag = "home_footer_google_ad_slot",
+                    height = 68.dp
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun QuickPlayerSetupCard(
+    user: UserProfile,
+    isBusy: Boolean,
+    onSave: (username: String, fullName: String, phone: String, ffUid: String, ffIgn: String) -> Unit
+) {
+    var fullName by remember(user.userId) { mutableStateOf(user.fullName.ifBlank { user.username }) }
+    var ffUid by remember(user.userId) { mutableStateOf(user.freeFireUid) }
+    var ffIgn by remember(user.userId) { mutableStateOf(user.freeFireIgn) }
+    var phone by remember(user.userId) { mutableStateOf(user.phone) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    HoloGlassCard(accentColor = PremiumGold, secondaryAccent = ElectricCyan) {
+        Text("COMPLETE PLAYER SETUP", style = MaterialTheme.typography.titleMedium, color = PremiumGold)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            "Add your Full Name, Free Fire UID, IGN, and optional Phone Number to join tournaments faster.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MutedSlate
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = fullName,
+            onValueChange = { fullName = it },
+            label = { Text("Full Name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("setup_full_name_input")
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = ffUid,
+                onValueChange = { ffUid = it.filter { ch -> ch.isLetterOrDigit() } },
+                label = { Text("Free Fire UID") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.weight(1f).testTag("setup_ff_uid_input")
+            )
+            OutlinedTextField(
+                value = ffIgn,
+                onValueChange = { ffIgn = it },
+                label = { Text("Free Fire IGN") },
+                singleLine = true,
+                modifier = Modifier.weight(1f).testTag("setup_ff_ign_input")
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = phone,
+            onValueChange = { phone = it },
+            label = { Text("Phone Number (Optional)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("setup_phone_input")
+        )
+        errorText?.let {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = ErrorRed)
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        CyberNeonButton(
+            text = "SAVE PLAYER PROFILE",
+            onClick = {
+                when {
+                    fullName.trim().length < 2 -> {
+                        SoundEffectsManager.playError()
+                        errorText = "Enter your full name (2+ chars)."
+                    }
+                    ffUid.trim().length < 4 -> {
+                        SoundEffectsManager.playError()
+                        errorText = "Enter your valid Free Fire UID (4+ chars)."
+                    }
+                    ffIgn.trim().length < 2 -> {
+                        SoundEffectsManager.playError()
+                        errorText = "Enter your Free Fire In-Game Name."
+                    }
+                    else -> {
+                        errorText = null
+                        SoundEffectsManager.playSuccess()
+                        onSave(user.username.ifBlank { fullName.trim() }, fullName.trim(), phone.trim(), ffUid.trim(), ffIgn.trim())
+                    }
+                }
+            },
+            enabled = !isBusy,
+            loading = isBusy,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "save_quick_setup_button",
+            primaryColor = PremiumGold,
+            secondaryColor = ElectricCyan
+        )
     }
 }
 
@@ -264,7 +435,13 @@ fun SectionHeaderRow(
             color = ElectricCyan
         )
         if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction, modifier = Modifier.minimumInteractiveComponentSize()) {
+            TextButton(
+                onClick = {
+                    SoundEffectsManager.playClick()
+                    onAction()
+                },
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
                 Text(actionLabel, style = MaterialTheme.typography.labelMedium, color = NeonViolet)
             }
         }
@@ -324,9 +501,6 @@ fun TournamentSummaryCard(
             ) {
                 StatusChip(label = tournament.statusEnum.label, color = statusColor)
                 StatusChip(label = tournament.teamTypeEnum.label, color = ElectricCyan)
-                if (tournament.vipOnly) {
-                    StatusChip(label = "VIP ONLY", color = PremiumGold)
-                }
             }
             Column(
                 modifier = Modifier
@@ -348,15 +522,15 @@ fun TournamentSummaryCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            MetricMini("PRIZE POOL", "${tournament.prizePool} PKR", PremiumGold)
+            MetricMini("PRIZE POOL", "${tournament.prizePool} F Coins", PremiumGold)
             MetricMini(
                 "ENTRY FEE",
-                "${tournament.entryFee} ${if (tournament.entryCurrency == "NOVA_COIN") "COINS" else "DM"}",
+                if (tournament.entryFee > 0L) "${tournament.entryFee} F Coins" else "FREE",
                 ElectricCyan
             )
         }
 
-        if (tournament.winnerTitle.isNotBlank() || tournament.winnerIgn.isNotBlank()) {
+        if (tournament.winnerIgn.isNotBlank()) {
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -371,7 +545,7 @@ fun TournamentSummaryCard(
                 ) {
                     Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = PremiumGold, modifier = Modifier.size(18.dp))
                     Text(
-                        text = "Winner: ${tournament.winnerIgn.ifBlank { "Champion" }} • ${tournament.winnerTitle}",
+                        text = "Winner: ${tournament.winnerIgn}",
                         style = MaterialTheme.typography.labelMedium,
                         color = PremiumGold,
                         fontWeight = FontWeight.Bold

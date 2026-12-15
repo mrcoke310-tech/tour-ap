@@ -432,7 +432,7 @@ test("Deposits, Withdrawals, Support Tickets & Query Alignment", async () => {
   );
 });
 
-test("Referral system: single-use referral code awards 5 Diamonds once and cannot be reused", async () => {
+test("Referral system: single-use referral code awards 5 F Coins once and cannot be reused", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
     email: "alice@example.com",
     email_verified: true,
@@ -480,7 +480,7 @@ test("Referral system: single-use referral code awards 5 Diamonds once and canno
     })
   );
 
-  // Bob claims SKALICE9 -> receives +5 Diamonds & marks referral code used
+  // Bob claims SKALICE9 -> receives +5 F Coins & marks referral code used
   await assertSucceeds(bobDb.collection("referral_codes").doc("SKALICE9").get());
   const claimTime = pastDate(1000);
   const bobBatch = bobDb.batch();
@@ -490,7 +490,7 @@ test("Referral system: single-use referral code awards 5 Diamonds once and canno
   });
   bobBatch.update(bobDb.collection("users").doc(BOB_UID), {
     referredBy: "SKALICE9",
-    diamonds: 5,
+    novaCoins: 5,
     updatedAt: claimTime,
   });
   bobBatch.set(bobDb.collection("referrals").doc(BOB_UID), {
@@ -505,12 +505,12 @@ test("Referral system: single-use referral code awards 5 Diamonds once and canno
     userId: BOB_UID,
     txCode: "REF-SKALICE9",
     txType: "REFERRAL_BONUS",
-    currency: "DIAMONDS",
+    currency: "NOVA_COIN",
     amount: 5,
     previousBalance: 0,
     newBalance: 5,
     status: "COMPLETED",
-    description: "Referral bonus (+5 Diamonds)",
+    description: "Referral bonus (+5 F Coins)",
     createdAt: claimTime,
   });
   await assertSucceeds(bobBatch.commit());
@@ -524,7 +524,7 @@ test("Referral system: single-use referral code awards 5 Diamonds once and canno
   });
   charlieBatch.update(charlieDb.collection("users").doc(charlieUid), {
     referredBy: "SKALICE9",
-    diamonds: 5,
+    novaCoins: 5,
     updatedAt: charlieTime,
   });
   charlieBatch.set(charlieDb.collection("referrals").doc(charlieUid), {
@@ -537,11 +537,11 @@ test("Referral system: single-use referral code awards 5 Diamonds once and canno
   });
   await assertFails(charlieBatch.commit());
 
-  // Alice claims her +5 Diamonds referrer bonus for Bob
+  // Alice claims her +5 F Coins referrer bonus for Bob
   const refClaimTime = pastDate(500);
   const aliceBatch = aliceDb.batch();
   aliceBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
-    diamonds: 5,
+    novaCoins: 5,
     lastCouponId: BOB_UID,
     updatedAt: refClaimTime,
   });
@@ -552,12 +552,12 @@ test("Referral system: single-use referral code awards 5 Diamonds once and canno
     userId: ALICE_UID,
     txCode: "REFB-BOB",
     txType: "REFERRAL_BONUS",
-    currency: "DIAMONDS",
+    currency: "NOVA_COIN",
     amount: 5,
     previousBalance: 0,
     newBalance: 5,
     status: "COMPLETED",
-    description: "Referrer bonus (+5 Diamonds)",
+    description: "Referrer bonus (+5 F Coins)",
     createdAt: refClaimTime,
   });
   await assertSucceeds(aliceBatch.commit());
@@ -565,7 +565,7 @@ test("Referral system: single-use referral code awards 5 Diamonds once and canno
   // Duplicate referrer claim fails
   const dupBatch = aliceDb.batch();
   dupBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
-    diamonds: 10,
+    novaCoins: 10,
     lastCouponId: BOB_UID,
     updatedAt: pastDate(200),
   });
@@ -573,7 +573,7 @@ test("Referral system: single-use referral code awards 5 Diamonds once and canno
     userId: ALICE_UID,
     txCode: "REFB-DUP",
     txType: "REFERRAL_BONUS",
-    currency: "DIAMONDS",
+    currency: "NOVA_COIN",
     amount: 5,
     previousBalance: 5,
     newBalance: 10,
@@ -718,12 +718,47 @@ test("Deposit history delete, F Coin withdrawal (1 Coin = 1 PKR), and Admin deci
     adminDb.collection("users").doc(ALICE_UID).update({
       latestWinnerTitle: "Booyah King",
       winnerTitles: ["Booyah King"],
-      winningBalance: 1000,
+      novaCoins: 1300,
       totalWins: 1,
       totalWinnings: 1000,
       updatedAt: pastDate(300),
     })
   );
+
+  // Clear All delete checks: Bob cannot delete Alice's withdrawal/tx/ledger; Alice & Admin can
+  await assertFails(bobDb.collection("withdrawals").doc("wd_alice_1").delete());
+  await assertFails(bobDb.collection("transactions").doc("tx_wd_alice_1").delete());
+  await assertFails(bobDb.collection("coin_ledger").doc("cl_wd_alice_1").delete());
+
+  await assertSucceeds(aliceDb.collection("withdrawals").doc("wd_alice_1").delete());
+  await assertSucceeds(aliceDb.collection("transactions").doc("tx_wd_alice_1").delete());
+  await assertSucceeds(aliceDb.collection("coin_ledger").doc("cl_wd_alice_1").delete());
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("notifications").doc("notif_alice_1").set({
+      userId: ALICE_UID,
+      title: "Match update",
+      body: "Room ready",
+      category: "TOURNAMENT",
+      read: false,
+      createdAt: now,
+    });
+    await ctx.firestore().collection("admin_audit_logs").doc("audit_1").set({
+      adminUid: ADMIN_UID,
+      adminEmail: ADMIN_EMAIL,
+      action: "TEST_ACTION",
+      targetType: "user",
+      targetId: ALICE_UID,
+      reason: "Test",
+      details: "",
+      createdAt: now,
+    });
+  });
+
+  await assertFails(bobDb.collection("notifications").doc("notif_alice_1").delete());
+  await assertSucceeds(aliceDb.collection("notifications").doc("notif_alice_1").delete());
+  await assertFails(aliceDb.collection("admin_audit_logs").doc("audit_1").delete());
+  await assertSucceeds(adminDb.collection("admin_audit_logs").doc("audit_1").delete());
 });
 
 

@@ -31,6 +31,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.audio.SoundEffectsManager
 import com.example.data.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
@@ -66,7 +67,10 @@ fun TournamentsScreen(
                     val selected = selectedFilter == filter
                     FilterChip(
                         selected = selected,
-                        onClick = { selectedFilter = filter },
+                        onClick = {
+                            SoundEffectsManager.playClick()
+                            selectedFilter = filter
+                        },
                         label = { Text(filter, style = MaterialTheme.typography.labelMedium) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = ElectricCyan.copy(alpha = 0.22f),
@@ -103,6 +107,12 @@ fun TournamentsScreen(
                 items(filtered, key = { it.id }) { tour ->
                     TournamentSummaryCard(tournament = tour, onClick = { onSelectTournament(tour) })
                 }
+                item {
+                    GoogleAdBannerSlot(
+                        placementTag = "tournaments_google_ad_slot",
+                        height = 68.dp
+                    )
+                }
             }
         }
     }
@@ -136,9 +146,7 @@ fun TournamentDetailScreen(
     val secs = (remainingMillis % 60_000L) / 1000L
     val countdownText = String.format("%02dh : %02dm : %02ds", hrs, mins, secs)
 
-    val vipEligible = user?.hasValidVip() == true
-    val discountPct = if (vipEligible) tournament.vipDiscountPercent.coerceAtLeast(user?.vipDiscountPercent ?: 0L).coerceIn(0L, 90L) else 0L
-    val finalFee = ((tournament.entryFee * (100L - discountPct)) / 100L).coerceAtLeast(0L)
+    val finalFee = tournament.entryFee.coerceAtLeast(0L)
     val isRegistered = participation?.status == "REGISTERED"
 
     val thumbRes = when {
@@ -156,7 +164,10 @@ fun TournamentDetailScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IconButton(
-                onClick = onBack,
+                onClick = {
+                    SoundEffectsManager.playClick()
+                    onBack()
+                },
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("tournament_detail_back_button")
@@ -225,22 +236,21 @@ fun TournamentDetailScreen(
             Spacer(modifier = Modifier.height(10.dp))
             DetailRow("Game / Mode / Map", "${tournament.gameName} • ${tournament.gameMode} • ${tournament.mapName}")
             DetailRow("Format", tournament.teamTypeEnum.label)
-            DetailRow("Prize Pool", "${tournament.prizePool} Units", PremiumGold)
+            DetailRow("Prize Pool", "${tournament.prizePool} F Coins", PremiumGold)
             DetailRow(
                 "Entry Fee",
-                if (discountPct > 0) "$finalFee (VIP -$discountPct% from ${tournament.entryFee}) ${tournament.currencyEnum.label}"
-                else "${tournament.entryFee} ${tournament.currencyEnum.label}",
+                if (finalFee > 0L) "$finalFee F Coins" else "FREE ENTRY",
                 ElectricCyan
             )
             DetailRow("Slots", "${tournament.joinedPlayers} / ${tournament.maxPlayers} (${tournament.remainingSlots} remaining)")
         }
 
-        if (tournament.winnerTitle.isNotBlank() || tournament.winnerIgn.isNotBlank()) {
+        if (tournament.winnerIgn.isNotBlank()) {
             HoloGlassCard(accentColor = PremiumGold, secondaryAccent = SuccessGreen) {
                 Text("TOURNAMENT WINNER", style = MaterialTheme.typography.labelLarge, color = PremiumGold)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "${tournament.winnerIgn.ifBlank { "Champion" }} — ${tournament.winnerTitle}",
+                    text = tournament.winnerIgn,
                     style = MaterialTheme.typography.titleMedium,
                     color = SoftWhite,
                     fontWeight = FontWeight.Bold
@@ -281,11 +291,13 @@ fun TournamentDetailScreen(
                 )
             } else {
                 CredentialCopyRow("ROOM ID", roomSecret.roomId) {
+                    SoundEffectsManager.playSuccess()
                     clipboard.setText(AnnotatedString(roomSecret.roomId))
                     copiedNotice = "Room ID copied"
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 CredentialCopyRow("PASSWORD", roomSecret.roomPassword) {
+                    SoundEffectsManager.playSuccess()
                     clipboard.setText(AnnotatedString(roomSecret.roomPassword))
                     copiedNotice = "Room Password copied"
                 }
@@ -340,11 +352,11 @@ fun TournamentDetailScreen(
                     tournament.status == "CANCELLED" -> "TOURNAMENT CANCELLED"
                     tournament.status == "COMPLETED" -> "MATCH COMPLETED"
                     tournament.remainingSlots <= 0L -> "SLOTS FULL"
-                    tournament.vipOnly && !vipEligible -> "VIP MEMBERSHIP REQUIRED"
-                    else -> "JOIN TOURNAMENT ($finalFee ${if (tournament.entryCurrency == "NOVA_COIN") "F COIN" else "DM"})"
+                    finalFee > 0L -> "JOIN TOURNAMENT ($finalFee F COINS)"
+                    else -> "JOIN TOURNAMENT (FREE)"
                 },
                 onClick = { showJoinDialog = true },
-                enabled = canJoin && (!tournament.vipOnly || vipEligible) && !isBusy,
+                enabled = canJoin && !isBusy,
                 loading = isBusy,
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "join_tournament_button"
@@ -437,7 +449,7 @@ private fun JoinTournamentDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    "Entry Fee: $finalFee ${tournament.currencyEnum.label} (${tournament.teamTypeEnum.label})",
+                    "Entry Fee: ${if (finalFee > 0L) "$finalFee F Coins" else "FREE"} (${tournament.teamTypeEnum.label})",
                     style = MaterialTheme.typography.labelMedium,
                     color = ElectricCyan
                 )
@@ -496,8 +508,10 @@ private fun JoinTournamentDialog(
             Button(
                 onClick = {
                     if (ffUid.trim().length < 4 || ffIgn.trim().length < 2) {
+                        SoundEffectsManager.playError()
                         localError = "Enter a valid Free Fire UID (4+ chars) and IGN (2+ chars)."
                     } else {
+                        SoundEffectsManager.playClick()
                         onConfirm(ffUid, ffIgn, teamName, listOf(mate1, mate2, mate3))
                     }
                 },
@@ -507,7 +521,10 @@ private fun JoinTournamentDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("CANCEL", color = MutedSlate) }
+            TextButton(onClick = {
+                SoundEffectsManager.playClick()
+                onDismiss()
+            }) { Text("CANCEL", color = MutedSlate) }
         }
     )
 }

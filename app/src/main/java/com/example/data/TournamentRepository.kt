@@ -119,7 +119,6 @@ class TournamentRepository(
                         "userId" to uid,
                         "username" to cleanUsername,
                         "avatarUri" to (firebaseUser.photoUrl?.toString() ?: ""),
-                        "vipActive" to false,
                         "fCoins" to 0L,
                         "totalWinnings" to 0L,
                         "totalWins" to 0L,
@@ -150,27 +149,47 @@ class TournamentRepository(
                     )
                 )
                 batch.commit().await()
-            } else if (snap.getString("playerIdCode").isNullOrBlank()) {
-                val playerIdCode = generateRandomPlayerId()
-                val uname = snap.getString("username").orEmpty().ifBlank { "Player" }
+            } else {
+                val lbRef = db.collection("leaderboard_public").document(uid)
+                val lbSnap = lbRef.get().await()
                 val batch = db.batch()
-                batch.update(
-                    userRef,
-                    mapOf(
-                        "playerIdCode" to playerIdCode,
-                        "updatedAt" to FieldValue.serverTimestamp()
+                var hasWrites = false
+                val existingCoins = snap.getLong("novaCoins") ?: 0L
+                val uname = snap.getString("username").orEmpty().ifBlank { "Player" }
+
+                if (snap.getString("playerIdCode").isNullOrBlank()) {
+                    val playerIdCode = generateRandomPlayerId()
+                    batch.update(
+                        userRef,
+                        mapOf(
+                            "playerIdCode" to playerIdCode,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                )
-                batch.set(
-                    db.collection("player_ids").document(playerIdCode),
-                    mapOf(
-                        "code" to playerIdCode,
-                        "userId" to uid,
-                        "username" to uname,
-                        "createdAt" to FieldValue.serverTimestamp()
+                    batch.set(
+                        db.collection("player_ids").document(playerIdCode),
+                        mapOf(
+                            "code" to playerIdCode,
+                            "userId" to uid,
+                            "username" to uname,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                )
-                batch.commit().await()
+                    hasWrites = true
+                }
+                if (lbSnap.exists() && lbSnap.getLong("fCoins") == null) {
+                    batch.update(
+                        lbRef,
+                        mapOf(
+                            "fCoins" to existingCoins,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    hasWrites = true
+                }
+                if (hasWrites) {
+                    batch.commit().await()
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -335,31 +354,19 @@ class TournamentRepository(
         )
     }
 
-    fun observeMyReferrals(uid: String): Flow<List<ReferralRecord>> = flow {
-        val activeUid = requireUserId()
-        require(activeUid == uid)
-        val path = "referrals"
-        emitAll(
-            db.collection(path).whereEqualTo("referrerUid", uid)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(ReferralRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                }
-                .handleStreamErrors(uid, path)
-        )
-    }
-
     fun observeLeaderboard(): Flow<List<LeaderboardEntry>> = flow {
         val uid = requireUserId()
         val path = "leaderboard_public"
         emitAll(
             db.collection(path)
-                .orderBy("totalPoints", Query.Direction.DESCENDING)
-                .limit(50)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(LeaderboardEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedWith(
+                            compareByDescending<LeaderboardEntry> { it.fCoins }
+                                .thenByDescending { it.totalWins }
+                        )
+                        .take(100)
                 }
                 .handleStreamErrors(uid, path)
         )
@@ -543,6 +550,7 @@ class TournamentRepository(
             val tourRef = db.collection("tournaments").document(tournamentId)
             val partRef = tourRef.collection("participants").document(activeUid)
             val userRef = db.collection("users").document(activeUid)
+            val lbRef = db.collection("leaderboard_public").document(activeUid)
             val txId = "join_${tournamentId}_${activeUid}_${System.currentTimeMillis()}"
             val txRef = db.collection("transactions").document(txId)
             val notifRef = db.collection("notifications").document("notif_$txId")
@@ -564,25 +572,17 @@ class TournamentRepository(
                 if (tour.joinedPlayers >= tour.maxPlayers) {
                     throw IllegalStateException("Tournament is already full")
                 }
-                if (tour.vipOnly && !user.hasValidVip()) {
-                    throw IllegalStateException("This tournament is exclusive to active VIP members")
-                }
 
                 val existingPart = transaction.get(partRef)
                 if (existingPart.exists()) {
                     throw IllegalStateException("You are already registered in this tournament")
                 }
+                val lbSnap = transaction.get(lbRef)
 
-                val discountPct = if (user.hasValidVip()) {
-                    tour.vipDiscountPercent.coerceAtLeast(user.vipDiscountPercent).coerceIn(0L, 90L)
-                } else 0L
-                val effectiveFee = ((tour.entryFee * (100L - discountPct)) / 100L).coerceAtLeast(0L)
-
-                val isFCoin = tour.entryCurrency == "NOVA_COIN"
-                val prevBal = if (isFCoin) user.novaCoins else user.diamonds
+                val effectiveFee = tour.entryFee.coerceAtLeast(0L)
+                val prevBal = user.novaCoins
                 if (prevBal < effectiveFee) {
-                    val unit = if (isFCoin) "F Coins" else "Diamonds"
-                    throw IllegalStateException("Insufficient $unit. Need $effectiveFee, have $prevBal")
+                    throw IllegalStateException("Insufficient F Coins. Need $effectiveFee, have $prevBal")
                 }
                 val newBal = prevBal - effectiveFee
                 val newJoined = tour.joinedPlayers + 1L
@@ -604,7 +604,7 @@ class TournamentRepository(
                         "teamName" to teamName.trim().take(50),
                         "teammates" to cleanTeammates,
                         "feePaid" to effectiveFee,
-                        "currencyUsed" to tour.entryCurrency,
+                        "currencyUsed" to "NOVA_COIN",
                         "status" to "REGISTERED",
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -620,16 +620,14 @@ class TournamentRepository(
                     )
                 )
 
-                val balanceUpdate = if (isFCoin) {
+                transaction.update(
+                    userRef,
                     mapOf("novaCoins" to newBal, "updatedAt" to FieldValue.serverTimestamp())
-                } else {
-                    mapOf("diamonds" to newBal, "updatedAt" to FieldValue.serverTimestamp())
-                }
-                transaction.update(userRef, balanceUpdate)
+                )
 
-                if (isFCoin) {
+                if (lbSnap.exists()) {
                     transaction.update(
-                        db.collection("leaderboard_public").document(activeUid),
+                        lbRef,
                         mapOf("fCoins" to newBal, "updatedAt" to FieldValue.serverTimestamp())
                     )
                 }
@@ -640,17 +638,17 @@ class TournamentRepository(
                         "userId" to activeUid,
                         "txCode" to "TX-${UUID.randomUUID().toString().take(8).uppercase()}",
                         "txType" to "TOURNAMENT_ENTRY",
-                        "currency" to tour.entryCurrency,
+                        "currency" to "NOVA_COIN",
                         "amount" to effectiveFee,
                         "previousBalance" to prevBal,
                         "newBalance" to newBal,
                         "status" to "COMPLETED",
-                        "description" to "Joined ${tour.title} (${tour.teamTypeEnum.label})".take(300),
+                        "description" to "Joined ${tour.title} (${tour.teamTypeEnum.label}) — $effectiveFee F Coins".take(300),
                         "createdAt" to FieldValue.serverTimestamp()
                     )
                 )
 
-                if (isFCoin && effectiveFee > 0L) {
+                if (effectiveFee > 0L) {
                     val ledgerRef = db.collection("coin_ledger").document("entry_${tournamentId}_$activeUid")
                     transaction.set(
                         ledgerRef,
@@ -702,7 +700,7 @@ class TournamentRepository(
         return try {
             val activeUid = requireUserId()
             require(paymentSettings.jazzCashEnabled) { "JazzCash deposits are temporarily disabled by admin" }
-            require(amountDiamonds in 10L..1_000_000L) { "Minimum deposit is 10 Diamonds" }
+            require(amountDiamonds in 10L..1_000_000L) { "Minimum deposit is 10 F Coins" }
             val cleanRef = transactionRef.trim()
             require(cleanRef.length in 4..80) { "Enter a valid JazzCash Transaction ID (4–80 chars)" }
             val cleanProof = proofImageUri.trim()
@@ -761,8 +759,7 @@ class TournamentRepository(
         val uid = auth.currentUser?.uid ?: "unauthenticated"
         return try {
             val activeUid = requireUserId()
-            val cleanSource = if (sourceCurrency == "WINNINGS") "WINNINGS" else "NOVA_COIN"
-            require(amount in 50L..10_000_000L) { "Minimum withdrawal is 50 PKR" }
+            require(amount in 50L..10_000_000L) { "Minimum withdrawal is 50 F Coins" }
             require(accountHolderName.trim().length in 2..80) { "Enter account holder name" }
             require(accountNumber.trim().length in 5..40) { "Enter valid account number" }
 
@@ -779,33 +776,24 @@ class TournamentRepository(
                 if (user.accountStatus != "active") {
                     throw IllegalStateException("Account is ${user.accountStatus}")
                 }
-                val isFCoin = cleanSource == "NOVA_COIN"
-                val prevBalance = if (isFCoin) user.novaCoins else user.winningBalance
+                val lbSnap = transaction.get(lbRef)
+                val prevBalance = user.novaCoins
                 if (prevBalance < amount) {
-                    val label = if (isFCoin) "F Coins" else "Winning Balance"
-                    throw IllegalStateException("Insufficient $label ($prevBalance)")
+                    throw IllegalStateException("Insufficient F Coins ($prevBalance)")
                 }
                 val newBalance = prevBalance - amount
-                if (isFCoin) {
-                    transaction.update(
-                        userRef,
-                        mapOf(
-                            "novaCoins" to newBalance,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
+                transaction.update(
+                    userRef,
+                    mapOf(
+                        "novaCoins" to newBalance,
+                        "updatedAt" to FieldValue.serverTimestamp()
                     )
+                )
+                if (lbSnap.exists()) {
                     transaction.update(
                         lbRef,
                         mapOf(
                             "fCoins" to newBalance,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                } else {
-                    transaction.update(
-                        userRef,
-                        mapOf(
-                            "winningBalance" to newBalance,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     )
@@ -816,7 +804,7 @@ class TournamentRepository(
                         "userId" to activeUid,
                         "username" to user.username.ifBlank { "Player" }.take(40),
                         "amount" to amount,
-                        "sourceCurrency" to cleanSource,
+                        "sourceCurrency" to "NOVA_COIN",
                         "paymentMethod" to paymentMethod.take(40),
                         "accountHolderName" to accountHolderName.trim().take(80),
                         "accountNumber" to accountNumber.trim().take(40),
@@ -832,29 +820,27 @@ class TournamentRepository(
                         "userId" to activeUid,
                         "txCode" to "WD-${UUID.randomUUID().toString().take(8).uppercase()}",
                         "txType" to "WITHDRAWAL_REQUEST",
-                        "currency" to cleanSource,
+                        "currency" to "NOVA_COIN",
                         "amount" to amount,
                         "previousBalance" to prevBalance,
                         "newBalance" to newBalance,
                         "status" to "PENDING",
-                        "description" to "Withdrawal $amount PKR (1 F Coin = 1 PKR) via $paymentMethod ($accountNumber)".take(300),
+                        "description" to "Withdrawal $amount F Coins via $paymentMethod ($accountNumber)".take(300),
                         "createdAt" to FieldValue.serverTimestamp()
                     )
                 )
-                if (isFCoin) {
-                    transaction.set(
-                        ledgerRef,
-                        mapOf(
-                            "userId" to activeUid,
-                            "entryType" to "WITHDRAWAL_REQUEST",
-                            "delta" to -amount,
-                            "balanceAfter" to newBalance,
-                            "description" to "Withdrew $amount F Coins ($amount PKR)".take(300),
-                            "referenceId" to reqId,
-                            "createdAt" to FieldValue.serverTimestamp()
-                        )
+                transaction.set(
+                    ledgerRef,
+                    mapOf(
+                        "userId" to activeUid,
+                        "entryType" to "WITHDRAWAL_REQUEST",
+                        "delta" to -amount,
+                        "balanceAfter" to newBalance,
+                        "description" to "Withdrew $amount F Coins".take(300),
+                        "referenceId" to reqId,
+                        "createdAt" to FieldValue.serverTimestamp()
                     )
-                }
+                )
             }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -894,7 +880,7 @@ class TournamentRepository(
                     ?: throw IllegalStateException("Coupon not found")
                 if (!coupon.active) throw IllegalStateException("This coupon is inactive")
                 if (coupon.rewardType == "VIP") {
-                    throw IllegalStateException("VIP Pass can only be granted directly by Admin")
+                    throw IllegalStateException("This coupon type is no longer supported")
                 }
                 if (coupon.expiryMillis > 0L && coupon.expiryMillis < System.currentTimeMillis()) {
                     throw IllegalStateException("This coupon has expired")
@@ -907,27 +893,10 @@ class TournamentRepository(
                 }
                 val user = transaction.get(userRef).toObject(UserProfile::class.java)
                     ?: throw IllegalStateException("User profile not found")
+                val lbSnap = transaction.get(lbRef)
 
-                var newFCoins = user.novaCoins
-                var newDiamonds = user.diamonds
-                var txCurrency = "NOVA_COIN"
-                var prevBal = user.novaCoins
-                var newBal = user.novaCoins
-
-                when (coupon.rewardType) {
-                    "DIAMONDS" -> {
-                        prevBal = user.diamonds
-                        newDiamonds = user.diamonds + coupon.rewardAmount
-                        newBal = newDiamonds
-                        txCurrency = "DIAMONDS"
-                    }
-                    else -> {
-                        prevBal = user.novaCoins
-                        newFCoins = user.novaCoins + coupon.rewardAmount
-                        newBal = newFCoins
-                        txCurrency = "NOVA_COIN"
-                    }
-                }
+                val prevBal = user.novaCoins
+                val newFCoins = prevBal + coupon.rewardAmount
 
                 transaction.update(
                     couponRef,
@@ -942,7 +911,7 @@ class TournamentRepository(
                         "userId" to activeUid,
                         "couponId" to couponId,
                         "couponCode" to coupon.code,
-                        "rewardType" to coupon.rewardType,
+                        "rewardType" to "NOVA_COIN",
                         "rewardAmount" to coupon.rewardAmount,
                         "createdAt" to FieldValue.serverTimestamp()
                     )
@@ -951,12 +920,11 @@ class TournamentRepository(
                     userRef,
                     mapOf(
                         "novaCoins" to newFCoins,
-                        "diamonds" to newDiamonds,
                         "lastCouponId" to couponId,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                if (coupon.rewardType != "DIAMONDS") {
+                if (lbSnap.exists()) {
                     transaction.update(
                         lbRef,
                         mapOf(
@@ -971,35 +939,33 @@ class TournamentRepository(
                         "userId" to activeUid,
                         "txCode" to "CPN-${coupon.code}",
                         "txType" to "COUPON_REWARD",
-                        "currency" to txCurrency,
+                        "currency" to "NOVA_COIN",
                         "amount" to coupon.rewardAmount,
                         "previousBalance" to prevBal,
-                        "newBalance" to newBal,
+                        "newBalance" to newFCoins,
                         "status" to "COMPLETED",
-                        "description" to "Redeemed coupon ${coupon.code} (${coupon.rewardType})".take(300),
+                        "description" to "Redeemed coupon ${coupon.code} (+${coupon.rewardAmount} F Coins)".take(300),
                         "createdAt" to FieldValue.serverTimestamp()
                     )
                 )
-                if (coupon.rewardType == "NOVA_COIN" || coupon.rewardType == "DISCOUNT") {
-                    transaction.set(
-                        db.collection("coin_ledger").document("cpn_${couponId}_$activeUid"),
-                        mapOf(
-                            "userId" to activeUid,
-                            "entryType" to "COUPON_REWARD",
-                            "delta" to coupon.rewardAmount,
-                            "balanceAfter" to newFCoins,
-                            "description" to "Coupon ${coupon.code} F Coin reward",
-                            "referenceId" to couponId,
-                            "createdAt" to FieldValue.serverTimestamp()
-                        )
+                transaction.set(
+                    db.collection("coin_ledger").document("cpn_${couponId}_$activeUid"),
+                    mapOf(
+                        "userId" to activeUid,
+                        "entryType" to "COUPON_REWARD",
+                        "delta" to coupon.rewardAmount,
+                        "balanceAfter" to newFCoins,
+                        "description" to "Coupon ${coupon.code} F Coin reward",
+                        "referenceId" to couponId,
+                        "createdAt" to FieldValue.serverTimestamp()
                     )
-                }
+                )
                 transaction.set(
                     notifRef,
                     mapOf(
                         "userId" to activeUid,
                         "title" to "Coupon Redeemed: ${coupon.code}",
-                        "body" to "Reward unlocked: ${coupon.rewardAmount} ${if (coupon.rewardType == "DIAMONDS") "Diamonds" else "F Coins"}",
+                        "body" to "Reward unlocked: +${coupon.rewardAmount} F Coins",
                         "category" to "COUPON",
                         "read" to false,
                         "createdAt" to FieldValue.serverTimestamp()
@@ -1013,147 +979,6 @@ class TournamentRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "coupons/$uid")
-            Result.failure(e)
-        }
-    }
-
-    suspend fun applyReferralCode(rawCode: String): Result<Long> {
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        return try {
-            val activeUid = requireUserId()
-            val cleanCode = rawCode.trim().uppercase()
-            require(cleanCode.length in 4..20) { "Invalid referral code format" }
-
-            val codeRef = db.collection("referral_codes").document(cleanCode)
-            val bonus = 5L
-            val userRef = db.collection("users").document(activeUid)
-            val referralRef = db.collection("referrals").document(activeUid)
-            val txRef = db.collection("transactions").document("tx_ref_$activeUid")
-
-            db.runTransaction { transaction ->
-                val codeSnap = transaction.get(codeRef)
-                if (!codeSnap.exists()) {
-                    throw IllegalStateException("Referral code '$cleanCode' does not exist")
-                }
-                val referrerUid = codeSnap.getString("ownerUid")
-                    ?: throw IllegalStateException("Referral code is invalid")
-                if (referrerUid == activeUid) {
-                    throw IllegalStateException("Self-referral is not allowed")
-                }
-                if (codeSnap.getBoolean("used") == true) {
-                    throw IllegalStateException("This referral code has already been used")
-                }
-
-                val user = transaction.get(userRef).toObject(UserProfile::class.java)
-                    ?: throw IllegalStateException("Profile not found")
-                if (user.referredBy.isNotBlank() || transaction.get(referralRef).exists()) {
-                    throw IllegalStateException("You have already claimed a referral code on this account")
-                }
-
-                val newDiamonds = user.diamonds + bonus
-                transaction.update(
-                    codeRef,
-                    mapOf(
-                        "used" to true,
-                        "usedByUid" to activeUid
-                    )
-                )
-                transaction.set(
-                    referralRef,
-                    mapOf(
-                        "userId" to activeUid,
-                        "referrerUid" to referrerUid,
-                        "referralCodeUsed" to cleanCode,
-                        "bonusAwarded" to bonus,
-                        "referrerCredited" to false,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                transaction.update(
-                    userRef,
-                    mapOf(
-                        "referredBy" to cleanCode,
-                        "diamonds" to newDiamonds,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                transaction.set(
-                    txRef,
-                    mapOf(
-                        "userId" to activeUid,
-                        "txCode" to "REF-$cleanCode",
-                        "txType" to "REFERRAL_BONUS",
-                        "currency" to "DIAMONDS",
-                        "amount" to bonus,
-                        "previousBalance" to user.diamonds,
-                        "newBalance" to newDiamonds,
-                        "status" to "COMPLETED",
-                        "description" to "Referral bonus (+5 Diamonds) for code $cleanCode",
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }.await()
-            Result.success(bonus)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "referrals/$uid")
-            Result.failure(e)
-        }
-    }
-
-    suspend fun claimReferrerReward(referralRecord: ReferralRecord): Result<Long> {
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        return try {
-            val activeUid = requireUserId()
-            require(referralRecord.referrerUid == activeUid) { "Not your referral" }
-            val referredUid = referralRecord.userId
-            val userRef = db.collection("users").document(activeUid)
-            val referralRef = db.collection("referrals").document(referredUid)
-            val txRef = db.collection("transactions").document("tx_refclaim_$referredUid")
-
-            val bonus = db.runTransaction { transaction ->
-                val refSnap = transaction.get(referralRef).toObject(ReferralRecord::class.java)
-                    ?: throw IllegalStateException("Referral record missing")
-                if (refSnap.referrerCredited) {
-                    throw IllegalStateException("Referral reward already claimed")
-                }
-                val user = transaction.get(userRef).toObject(UserProfile::class.java)
-                    ?: throw IllegalStateException("Profile missing")
-                val amount = 5L
-                val newDiamonds = user.diamonds + amount
-
-                transaction.update(referralRef, mapOf("referrerCredited" to true))
-                transaction.update(
-                    userRef,
-                    mapOf(
-                        "diamonds" to newDiamonds,
-                        "lastCouponId" to referredUid,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                transaction.set(
-                    txRef,
-                    mapOf(
-                        "userId" to activeUid,
-                        "txCode" to "REFB-${referredUid.take(6).uppercase()}",
-                        "txType" to "REFERRAL_BONUS",
-                        "currency" to "DIAMONDS",
-                        "amount" to amount,
-                        "previousBalance" to user.diamonds,
-                        "newBalance" to newDiamonds,
-                        "status" to "COMPLETED",
-                        "description" to "Referrer bonus (+5 Diamonds) claimed",
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                amount
-            }.await()
-            Result.success(bonus)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "referrals/$uid")
             Result.failure(e)
         }
     }
@@ -1268,6 +1093,74 @@ class TournamentRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "notifications/$notificationId")
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun deleteUserDocsInBatches(docs: List<DocumentSnapshot>): Int {
+        if (docs.isEmpty()) return 0
+        docs.chunked(400).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { batch.delete(it.reference) }
+            batch.commit().await()
+        }
+        return docs.size
+    }
+
+    suspend fun clearAllDeposits(): Result<Int> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        return try {
+            val activeUid = requireUserId()
+            val snap = db.collection("diamond_requests").whereEqualTo("userId", activeUid).get().await()
+            Result.success(deleteUserDocsInBatches(snap.documents))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "diamond_requests/$uid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearAllWithdrawals(): Result<Int> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        return try {
+            val activeUid = requireUserId()
+            val snap = db.collection("withdrawals").whereEqualTo("userId", activeUid).get().await()
+            Result.success(deleteUserDocsInBatches(snap.documents))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "withdrawals/$uid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearAllWalletHistory(): Result<Int> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        return try {
+            val activeUid = requireUserId()
+            val txSnap = db.collection("transactions").whereEqualTo("userId", activeUid).get().await()
+            val ledgerSnap = db.collection("coin_ledger").whereEqualTo("userId", activeUid).get().await()
+            val removed = deleteUserDocsInBatches(txSnap.documents + ledgerSnap.documents)
+            Result.success(removed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "transactions/$uid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearAllNotifications(): Result<Int> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        return try {
+            val activeUid = requireUserId()
+            val snap = db.collection("notifications").whereEqualTo("userId", activeUid).get().await()
+            Result.success(deleteUserDocsInBatches(snap.documents))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "notifications/$uid")
             Result.failure(e)
         }
     }

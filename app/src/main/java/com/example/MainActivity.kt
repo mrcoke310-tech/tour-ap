@@ -53,7 +53,6 @@ private enum class MainTab(
 ) {
     HOME("Home", Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
     TOURNAMENTS("Arenas", Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents, "nav_tournaments"),
-    VIP("VIP", Icons.Filled.WorkspacePremium, Icons.Outlined.WorkspacePremium, "nav_vip"),
     WALLET("Wallet", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "nav_wallet"),
     LEADERBOARD("Ranks", Icons.Filled.Leaderboard, Icons.Outlined.Leaderboard, "nav_leaderboard"),
     PROFILE("Profile", Icons.Filled.Person, Icons.Outlined.Person, "nav_profile")
@@ -170,7 +169,6 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
     val transactions by mainViewModel.transactions.collectAsStateWithLifecycle()
     val coinLedger by mainViewModel.coinLedger.collectAsStateWithLifecycle()
     val couponRedemptions by mainViewModel.couponRedemptions.collectAsStateWithLifecycle()
-    val referrals by mainViewModel.referrals.collectAsStateWithLifecycle()
     val supportTickets by mainViewModel.supportTickets.collectAsStateWithLifecycle()
     val publishedResults by mainViewModel.publishedResults.collectAsStateWithLifecycle()
     val localPrefs by mainViewModel.localPrefs.collectAsStateWithLifecycle()
@@ -185,6 +183,16 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
 
     LaunchedEffect(localPrefs.soundEffectsEnabled) {
         SoundEffectsManager.enabled = localPrefs.soundEffectsEnabled
+    }
+
+    var lastObservedCoins by remember(firebaseUser.uid) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(user?.novaCoins) {
+        val currentCoins = user?.novaCoins ?: return@LaunchedEffect
+        val prev = lastObservedCoins
+        if (prev != null && currentCoins > prev) {
+            SoundEffectsManager.playCoinChime()
+        }
+        lastObservedCoins = currentCoins
     }
 
     LaunchedEffect(tournaments, localPrefs.matchRemindersEnabled) {
@@ -210,13 +218,13 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
             .forEach { dep ->
                 val key = "dep_approved_${dep.id}"
                 if (ArenaNotificationHelper.markNotified(context, key)) {
-                    SoundEffectsManager.playDiamondChime()
+                    SoundEffectsManager.playCoinChime()
                     ArenaNotificationHelper.showSystemNotification(
                         context = context,
                         channelId = ArenaNotificationHelper.CHANNEL_DIAMONDS,
                         uniqueKey = key,
-                        title = "Diamond Request Approved!",
-                        body = "+${dep.amountDiamonds} Diamonds credited (TID: ${dep.transactionRef})."
+                        title = "F Coin Request Approved!",
+                        body = "+${dep.requestedFCoins} F Coins credited (TID: ${dep.transactionRef})."
                     )
                 }
             }
@@ -235,7 +243,7 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
                     }
                     when (n.category.uppercase()) {
                         "WINNER" -> SoundEffectsManager.playVictoryFanfare()
-                        "WALLET" -> SoundEffectsManager.playDiamondChime()
+                        "WALLET" -> SoundEffectsManager.playCoinChime()
                         "TOURNAMENT" -> SoundEffectsManager.playTournamentAlert()
                         else -> SoundEffectsManager.playSuccess()
                     }
@@ -270,6 +278,7 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
     var showAdminPanel by remember { mutableStateOf(false) }
 
     BackHandler(enabled = showAdminPanel || selectedTournament != null || showNotifications || showRecentActivities) {
+        SoundEffectsManager.playClick()
         when {
             showNotifications -> showNotifications = false
             showAdminPanel -> showAdminPanel = false
@@ -290,7 +299,7 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
             )
         } else if (user != null && user.accountStatus != "active" && !isAdminUser) {
             SuspendedAccountScreen(
-                status = user.accountStatus,
+                user = user,
                 supportEmail = appSettings.supportEmail,
                 onLogout = performLogout
             )
@@ -427,6 +436,8 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
                                     RecentActivitiesScreen(
                                         transactions = transactions,
                                         coinLedger = coinLedger,
+                                        isBusy = mainBusy,
+                                        onClearAllActivities = mainViewModel::clearAllWalletHistory,
                                         onBack = { showRecentActivities = false }
                                     )
                                 }
@@ -439,22 +450,27 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
                                             notifications = notifications,
                                             lowMotionMode = localPrefs.lowMotionMode,
                                             isAdminUser = isAdminUser,
+                                            isBusy = mainBusy,
                                             onOpenNotifications = { showNotifications = true },
                                             onOpenTournaments = { currentTab = MainTab.TOURNAMENTS },
                                             onOpenWallet = { currentTab = MainTab.WALLET },
                                             onOpenProfile = { currentTab = MainTab.PROFILE },
                                             onSelectTournament = { selectedTournament = it },
+                                            onSaveQuickSetup = { username, fullName, phone, ffUid, ffIgn ->
+                                                mainViewModel.updateProfile(
+                                                    username = username,
+                                                    fullName = fullName,
+                                                    phone = phone,
+                                                    freeFireUid = ffUid,
+                                                    freeFireIgn = ffIgn,
+                                                    avatarUri = user?.avatarUri ?: ""
+                                                )
+                                            },
                                             onOpenAdminPanel = { if (isAdminUser) showAdminPanel = true }
                                         )
                                         MainTab.TOURNAMENTS -> TournamentsScreen(
                                             tournaments = tournaments,
                                             onSelectTournament = { selectedTournament = it }
-                                        )
-                                        MainTab.VIP -> VipPlayersScreen(
-                                            user = user,
-                                            leaderboard = leaderboard,
-                                            lowMotionMode = localPrefs.lowMotionMode,
-                                            onOpenProfile = { currentTab = MainTab.PROFILE }
                                         )
                                         MainTab.WALLET -> WalletScreen(
                                             user = user,
@@ -466,11 +482,10 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
                                             couponRedemptions = couponRedemptions,
                                             lowMotionMode = localPrefs.lowMotionMode,
                                             isBusy = mainBusy,
-                                            onSubmitDeposit = { amountDiamonds, amountPkr, tid, note, proofUri, onDone ->
+                                            onSubmitDeposit = { amountFCoins, tid, note, proofUri, onDone ->
                                                 mainViewModel.submitDeposit(
                                                     username = user?.username ?: "Player",
-                                                    amountDiamonds = amountDiamonds,
-                                                    amountPkr = amountPkr,
+                                                    amountFCoins = amountFCoins,
                                                     transactionRef = tid,
                                                     proofNote = note,
                                                     proofImageUri = proofUri,
@@ -478,35 +493,34 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
                                                 )
                                             },
                                             onDeleteDeposit = mainViewModel::deleteDepositRequest,
-                                            onRequestWithdrawal = { amount, method, holder, accNum, details, sourceCurrency ->
+                                            onClearAllDeposits = mainViewModel::clearAllDeposits,
+                                            onRequestWithdrawal = { amount, method, holder, accNum, details ->
                                                 mainViewModel.requestWithdrawal(
                                                     amount = amount,
                                                     method = method,
                                                     holderName = holder,
                                                     accountNumber = accNum,
                                                     details = details,
-                                                    sourceCurrency = sourceCurrency,
                                                     onSuccess = {}
                                                 )
                                             },
+                                            onClearAllWithdrawals = mainViewModel::clearAllWithdrawals,
+                                            onClearAllWalletHistory = mainViewModel::clearAllWalletHistory,
                                             onRedeemCoupon = { code -> mainViewModel.redeemCoupon(code) }
                                         )
                                         MainTab.LEADERBOARD -> LeaderboardScreen(
                                             leaderboard = leaderboard,
-                                            publishedResults = publishedResults
+                                            lowMotionMode = localPrefs.lowMotionMode
                                         )
                                         MainTab.PROFILE -> ProfileAndSettingsScreen(
                                             user = user,
                                             appSettings = appSettings,
-                                            referrals = referrals,
                                             supportTickets = supportTickets,
                                             localPrefs = localPrefs,
                                             isAdminUser = isAdminUser,
                                             isBusy = mainBusy,
                                             observeTicketMessages = mainViewModel::observeTicketMessages,
                                             onUpdateProfile = mainViewModel::updateProfile,
-                                            onApplyReferralCode = mainViewModel::applyReferralCode,
-                                            onClaimReferrerBonus = mainViewModel::claimReferrerBonus,
                                             onSubmitSupportTicket = { cat, title, desc, uri, tourId, txId, onDone ->
                                                 if (user != null) {
                                                     mainViewModel.submitSupportTicket(
@@ -552,7 +566,9 @@ private fun AuthenticatedArenaApp(firebaseUser: FirebaseUser) {
         if (showNotifications) {
             NotificationsModalDialog(
                 notifications = notifications,
+                isBusy = mainBusy,
                 onMarkRead = mainViewModel::markNotificationRead,
+                onClearAll = mainViewModel::clearAllNotifications,
                 onDismiss = { showNotifications = false }
             )
         }
@@ -598,10 +614,19 @@ private fun MaintenanceBlockedScreen(
 
 @Composable
 private fun SuspendedAccountScreen(
-    status: String,
+    user: UserProfile,
     supportEmail: String,
     onLogout: () -> Unit
 ) {
+    val isTempBan = user.accountStatus == "suspended"
+    val expiryText = remember(user.banExpiresAtMillis) {
+        if (user.banExpiresAtMillis > 0L) {
+            java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
+                .format(java.util.Date(user.banExpiresAtMillis))
+        } else ""
+    }
+    val hasExpired = isTempBan && user.banExpiresAtMillis > 0L && System.currentTimeMillis() >= user.banExpiresAtMillis
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -616,13 +641,38 @@ private fun SuspendedAccountScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Icon(Icons.Filled.GppBad, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(48.dp))
-                Text("ACCOUNT ${status.uppercase()}", style = MaterialTheme.typography.headlineSmall, color = ErrorRed)
                 Text(
-                    "Your account access is currently restricted ($status). Contact $supportEmail for review.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MutedSlate,
-                    textAlign = TextAlign.Center
+                    text = if (isTempBan) "TEMPORARILY BANNED" else "PERMANENTLY BANNED",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = ErrorRed
                 )
+                if (user.banReason.isNotBlank()) {
+                    Text(
+                        text = "Reason: ${user.banReason}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SoftWhite,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                if (isTempBan && expiryText.isNotBlank()) {
+                    Text(
+                        text = if (hasExpired) {
+                            "Ban timer ended on $expiryText. Please ask Admin ($supportEmail) to restore access."
+                        } else {
+                            "Ban Expires: $expiryText"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = PremiumGold,
+                        textAlign = TextAlign.Center
+                    )
+                } else {
+                    Text(
+                        text = "Your account access is restricted (${user.accountStatus}). Contact $supportEmail for review.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedSlate,
+                        textAlign = TextAlign.Center
+                    )
+                }
                 CyberOutlinedButton(text = "SIGN OUT", onClick = onLogout, accentColor = ErrorRed)
             }
         }

@@ -45,13 +45,18 @@ fun WalletScreen(
     couponRedemptions: List<CouponRedemption>,
     lowMotionMode: Boolean,
     isBusy: Boolean,
-    onSubmitDeposit: (amountDiamonds: Long, amountPkr: Long, tid: String, note: String, proofUri: String, onSuccess: () -> Unit) -> Unit,
+    onSubmitDeposit: (amountFCoins: Long, tid: String, note: String, proofUri: String, onSuccess: () -> Unit) -> Unit,
     onDeleteDeposit: (requestId: String) -> Unit,
-    onRequestWithdrawal: (amount: Long, method: String, holder: String, accountNum: String, details: String, sourceCurrency: String) -> Unit,
+    onClearAllDeposits: () -> Unit,
+    onRequestWithdrawal: (amount: Long, method: String, holder: String, accountNum: String, details: String) -> Unit,
+    onClearAllWithdrawals: () -> Unit,
+    onClearAllWalletHistory: () -> Unit,
     onRedeemCoupon: (String) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showDepositHistoryPage by remember { mutableStateOf(false) }
+    var confirmClearWithdrawals by remember { mutableStateOf(false) }
+    var confirmClearHistory by remember { mutableStateOf(false) }
     val tabs = listOf("Deposit", "Withdraw", "Coupons", "History")
 
     LazyColumn(
@@ -61,47 +66,36 @@ fun WalletScreen(
     ) {
         item {
             Text("ARENA WALLET", style = MaterialTheme.typography.headlineMedium, color = SoftWhite)
-            Text("1 F Coin = 1 PKR • Diamonds • Winnings", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
+            Text("Unified F Coins • JazzCash Deposits • Payouts • Coupons", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
         }
 
-        // Balance Summary Cards
+        // Unified F Coin Balance Summary Card
         item {
-            HoloGlassCard(accentColor = SilverMid, secondaryAccent = PremiumGold) {
+            HoloGlassCard(accentColor = SilverMid, secondaryAccent = ElectricCyan) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("F COINS (1 COIN = 1 PKR)", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("AVAILABLE F COINS", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
                         FCoinBadge(
                             amount = user?.novaCoins ?: 0L,
-                            label = null,
-                            coinSize = 30.dp,
+                            label = "F Coins",
+                            coinSize = 34.dp,
                             lowMotionMode = lowMotionMode
                         )
                     }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("DIAMONDS", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
-                        DiamondBadge(amount = user?.diamonds ?: 0L, label = "DM")
-                    }
+                    StatusChip(label = "UNIFIED WALLET", color = SuccessGreen)
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = SubtleBorder)
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("TOTAL WITHDRAWABLE (PKR)", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
-                    Text(
-                        text = "PKR ${(user?.novaCoins ?: 0L) + (user?.winningBalance ?: 0L)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = SuccessGreen,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                HorizontalDivider(color = SubtleBorder)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "All deposits, match entries, winnings, and withdrawals operate in F Coins.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedSlate
+                )
             }
         }
 
@@ -132,18 +126,13 @@ fun WalletScreen(
                     DepositJazzCashCard(
                         paymentSettings = paymentSettings,
                         isBusy = isBusy,
-                        onSubmit = { dm, pkr, tid, note, proofPayload, onSuccess ->
-                            onSubmitDeposit(dm, pkr, tid, note, proofPayload, onSuccess)
-                        }
+                        onSubmit = onSubmitDeposit
                     )
                 }
                 item {
                     CyberOutlinedButton(
                         text = "DEPOSIT HISTORY (${deposits.size})",
-                        onClick = {
-                            SoundEffectsManager.playClick()
-                            showDepositHistoryPage = true
-                        },
+                        onClick = { showDepositHistoryPage = true },
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "open_deposit_history_button",
                         accentColor = ElectricCyan
@@ -155,16 +144,32 @@ fun WalletScreen(
                 item {
                     WithdrawalFormCard(
                         fCoinBalance = user?.novaCoins ?: 0L,
-                        winningBalance = user?.winningBalance ?: 0L,
                         methods = paymentSettings.supportedWithdrawalMethods.ifEmpty { listOf("JazzCash", "EasyPaisa", "Bank Transfer") },
                         isBusy = isBusy,
-                        onSubmit = { amt, method, holder, acc, details, source ->
-                            SoundEffectsManager.playSuccess()
-                            onRequestWithdrawal(amt, method, holder, acc, details, source)
-                        }
+                        onSubmit = onRequestWithdrawal
                     )
                 }
-                item { SectionHeaderRow(title = "WITHDRAWAL HISTORY") }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("WITHDRAWAL HISTORY", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
+                        if (withdrawals.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    SoundEffectsManager.playClick()
+                                    confirmClearWithdrawals = true
+                                },
+                                enabled = !isBusy,
+                                modifier = Modifier.testTag("clear_all_withdrawals_button")
+                            ) {
+                                Text("CLEAR ALL", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
                 if (withdrawals.isEmpty()) {
                     item { EmptyStateCard("No withdrawals requested yet.") }
                 } else {
@@ -175,12 +180,14 @@ fun WalletScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val srcLabel = if (wd.sourceCurrency == "NOVA_COIN") "F Coins" else "Winnings"
-                                Text("${wd.amount} PKR ($srcLabel) • ${wd.paymentMethod}", style = MaterialTheme.typography.titleSmall, color = SoftWhite)
+                                Text("${wd.amount} F Coins • ${wd.paymentMethod}", style = MaterialTheme.typography.titleSmall, color = SoftWhite)
                                 StatusChip(label = wd.status, color = statusColorFor(wd.status))
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text("${wd.accountHolderName} • ${wd.accountNumber}", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
+                            if (wd.accountDetails.isNotBlank()) {
+                                Text("Details: ${wd.accountDetails}", style = MaterialTheme.typography.labelSmall, color = SoftWhite)
+                            }
                             if (wd.paymentReference.isNotBlank()) {
                                 Text("Payout Ref: ${wd.paymentReference}", style = MaterialTheme.typography.labelSmall, color = SuccessGreen)
                             }
@@ -214,8 +221,7 @@ fun WalletScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(red.couponCode, style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
-                                val rLabel = if (red.rewardType == "DIAMONDS") "Diamonds" else "F Coins"
-                                Text("+${red.rewardAmount} $rLabel", style = MaterialTheme.typography.labelLarge, color = PremiumGold)
+                                Text("+${red.rewardAmount} F Coins", style = MaterialTheme.typography.labelLarge, color = PremiumGold)
                             }
                         }
                     }
@@ -223,7 +229,27 @@ fun WalletScreen(
             }
 
             3 -> {
-                item { SectionHeaderRow(title = "TRANSACTION HISTORY") }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("TRANSACTION HISTORY", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
+                        if (transactions.isNotEmpty() || coinLedger.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    SoundEffectsManager.playClick()
+                                    confirmClearHistory = true
+                                },
+                                enabled = !isBusy,
+                                modifier = Modifier.testTag("clear_all_wallet_history_button")
+                            ) {
+                                Text("CLEAR ALL", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
                 if (transactions.isEmpty()) {
                     item { EmptyStateCard("No wallet transactions recorded yet.") }
                 } else {
@@ -237,11 +263,10 @@ fun WalletScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(tx.description, style = MaterialTheme.typography.bodyMedium, color = SoftWhite)
                                     Text("${tx.txCode} • ${tx.txType}", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
-                                    Text("Bal: ${tx.previousBalance} → ${tx.newBalance}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                                    Text("Bal: ${tx.previousBalance} → ${tx.newBalance} F Coins", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    val currLabel = if (tx.currency == "NOVA_COIN") "COINS" else tx.currency.replace('_', ' ')
-                                    Text("${tx.amount} $currLabel", style = MaterialTheme.typography.labelLarge, color = PremiumGold)
+                                    Text("${tx.amount} F Coins", style = MaterialTheme.typography.labelLarge, color = PremiumGold)
                                     StatusChip(label = tx.status, color = statusColorFor(tx.status))
                                 }
                             }
@@ -260,10 +285,10 @@ fun WalletScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(entry.description, style = MaterialTheme.typography.bodySmall, color = SoftWhite)
-                                    Text("Balance after: ${entry.balanceAfter} (PKR ${entry.balanceAfter})", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
+                                    Text("Balance after: ${entry.balanceAfter} F Coins", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
                                 }
                                 Text(
-                                    text = if (entry.delta >= 0) "+${entry.delta}" else "${entry.delta}",
+                                    text = if (entry.delta >= 0) "+${entry.delta} F Coins" else "${entry.delta} F Coins",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = if (entry.delta >= 0) SuccessGreen else ErrorRed
                                 )
@@ -283,7 +308,58 @@ fun WalletScreen(
                 SoundEffectsManager.playClick()
                 onDeleteDeposit(reqId)
             },
+            onClearAllDeposits = onClearAllDeposits,
             onDismiss = { showDepositHistoryPage = false }
+        )
+    }
+
+    if (confirmClearWithdrawals) {
+        AlertDialog(
+            onDismissRequest = { confirmClearWithdrawals = false },
+            containerColor = MidnightNavy,
+            title = { Text("Clear Withdrawal History?", color = ErrorRed) },
+            text = { Text("This will delete your completed and past withdrawal receipts from history.", color = SoftWhite) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        SoundEffectsManager.playSuccess()
+                        confirmClearWithdrawals = false
+                        onClearAllWithdrawals()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = SoftWhite)
+                ) { Text("CLEAR ALL") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    SoundEffectsManager.playClick()
+                    confirmClearWithdrawals = false
+                }) { Text("CANCEL", color = MutedSlate) }
+            }
+        )
+    }
+
+    if (confirmClearHistory) {
+        AlertDialog(
+            onDismissRequest = { confirmClearHistory = false },
+            containerColor = MidnightNavy,
+            title = { Text("Clear Wallet History?", color = ErrorRed) },
+            text = { Text("This will permanently clear all transaction receipts and F Coin ledger records.", color = SoftWhite) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        SoundEffectsManager.playSuccess()
+                        confirmClearHistory = false
+                        onClearAllWalletHistory()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = SoftWhite)
+                ) { Text("CLEAR ALL") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    SoundEffectsManager.playClick()
+                    confirmClearHistory = false
+                }) { Text("CANCEL", color = MutedSlate) }
+            }
         )
     }
 }
@@ -293,15 +369,17 @@ private fun DepositHistoryDialog(
     deposits: List<DiamondRequest>,
     isBusy: Boolean,
     onDeleteDeposit: (String) -> Unit,
+    onClearAllDeposits: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var fullScreenUri by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var confirmClearAll by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         HoloGlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 540.dp),
+                .heightIn(max = 560.dp),
             accentColor = ElectricCyan,
             secondaryAccent = PremiumGold
         ) {
@@ -310,15 +388,32 @@ private fun DepositHistoryDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("DEPOSIT HISTORY", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
-                    Text("${deposits.size} submitted request(s)", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
+                    Text("${deposits.size} submitted receipt(s)", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
                 }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.minimumInteractiveComponentSize().testTag("close_deposit_history_button")
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = SoftWhite)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (deposits.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                SoundEffectsManager.playClick()
+                                confirmClearAll = true
+                            },
+                            enabled = !isBusy,
+                            modifier = Modifier.testTag("clear_all_deposits_button")
+                        ) {
+                            Text("CLEAR ALL", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            SoundEffectsManager.playClick()
+                            onDismiss()
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("close_deposit_history_button")
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = SoftWhite)
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -350,7 +445,7 @@ private fun DepositHistoryDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("+${dep.amountDiamonds} Diamonds", style = MaterialTheme.typography.titleSmall, color = PremiumGold)
+                                    Text("+${dep.requestedFCoins} F Coins", style = MaterialTheme.typography.titleSmall, color = PremiumGold)
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -378,7 +473,10 @@ private fun DepositHistoryDialog(
                                 )
                                 if (dep.proofImageUri.isNotBlank()) {
                                     TextButton(
-                                        onClick = { fullScreenUri = dep.proofImageUri to "TID: ${dep.transactionRef} • +${dep.amountDiamonds} Diamonds" },
+                                        onClick = {
+                                            SoundEffectsManager.playClick()
+                                            fullScreenUri = dep.proofImageUri to "TID: ${dep.transactionRef} • +${dep.requestedFCoins} F Coins"
+                                        },
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Icon(Icons.Filled.Fullscreen, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
@@ -401,6 +499,31 @@ private fun DepositHistoryDialog(
         }
     }
 
+    if (confirmClearAll) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            containerColor = MidnightNavy,
+            title = { Text("Clear All Deposit Receipts?", color = ErrorRed) },
+            text = { Text("This will delete all your deposit history records permanently.", color = SoftWhite) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        SoundEffectsManager.playSuccess()
+                        confirmClearAll = false
+                        onClearAllDeposits()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = SoftWhite)
+                ) { Text("CLEAR ALL") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    SoundEffectsManager.playClick()
+                    confirmClearAll = false
+                }) { Text("CANCEL", color = MutedSlate) }
+            }
+        )
+    }
+
     fullScreenUri?.let { (img, sub) ->
         FullScreenReceiptViewerDialog(
             imageSource = img,
@@ -415,13 +538,13 @@ private fun DepositHistoryDialog(
 private fun DepositJazzCashCard(
     paymentSettings: PaymentSettings,
     isBusy: Boolean,
-    onSubmit: (amountDiamonds: Long, amountPkr: Long, tid: String, note: String, proofUri: String, onSuccess: () -> Unit) -> Unit
+    onSubmit: (amountFCoins: Long, tid: String, note: String, proofUri: String, onSuccess: () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
-    var diamondsInput by remember { mutableStateOf("") }
+    var fCoinsInput by remember { mutableStateOf("") }
     var tidInput by remember { mutableStateOf("") }
     var receiptPreviewUri by remember { mutableStateOf<Uri?>(null) }
     var encodedReceiptDataUrl by remember { mutableStateOf<String?>(null) }
@@ -442,8 +565,10 @@ private fun DepositJazzCashCard(
                 val encoded = ReceiptImageCodec.encodeUriToDataUrl(context, uri)
                 isEncodingReceipt = false
                 if (encoded != null) {
+                    SoundEffectsManager.playSuccess()
                     encodedReceiptDataUrl = encoded
                 } else {
+                    SoundEffectsManager.playError()
                     receiptPreviewUri = null
                     errorMsg = "Could not process selected receipt image. Please pick another screenshot."
                 }
@@ -457,7 +582,7 @@ private fun DepositJazzCashCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("REQUEST DIAMONDS • JAZZCASH", style = MaterialTheme.typography.titleSmall, color = PremiumGold)
+            Text("ADD F COINS • JAZZCASH", style = MaterialTheme.typography.titleSmall, color = PremiumGold)
             StatusChip(
                 label = if (paymentSettings.jazzCashEnabled) "ACTIVE" else "DISABLED",
                 color = if (paymentSettings.jazzCashEnabled) SuccessGreen else ErrorRed
@@ -485,7 +610,7 @@ private fun DepositJazzCashCard(
                     }
                     IconButton(
                         onClick = {
-                            SoundEffectsManager.playClick()
+                            SoundEffectsManager.playSuccess()
                             clipboard.setText(AnnotatedString(paymentSettings.jazzCashNumber))
                             copied = true
                         },
@@ -505,13 +630,13 @@ private fun DepositJazzCashCard(
         Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
-            value = diamondsInput,
-            onValueChange = { diamondsInput = it.filter(Char::isDigit) },
-            label = { Text("How many Diamonds needed") },
+            value = fCoinsInput,
+            onValueChange = { fCoinsInput = it.filter(Char::isDigit) },
+            label = { Text("How many F Coins needed") },
             placeholder = { Text("e.g. 100") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("deposit_diamonds_input")
+            modifier = Modifier.fillMaxWidth().testTag("deposit_fcoins_input")
         )
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedTextField(
@@ -530,7 +655,6 @@ private fun DepositJazzCashCard(
                 else -> "CHANGE RECEIPT IMAGE"
             },
             onClick = {
-                SoundEffectsManager.playClick()
                 photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
             enabled = !isEncodingReceipt && !isBusy,
@@ -554,6 +678,7 @@ private fun DepositJazzCashCard(
                     .height(130.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .clickable(enabled = encodedReceiptDataUrl != null) {
+                        SoundEffectsManager.playClick()
                         showFullScreenOwnPreview = true
                     }
             ) {
@@ -581,23 +706,38 @@ private fun DepositJazzCashCard(
 
         Spacer(modifier = Modifier.height(12.dp))
         CyberNeonButton(
-            text = "SUBMIT DIAMOND REQUEST",
+            text = "SUBMIT F COIN REQUEST",
             onClick = {
-                val dm = diamondsInput.toLongOrNull() ?: 0L
+                val coins = fCoinsInput.toLongOrNull() ?: 0L
                 val cleanTid = tidInput.trim()
                 val payload = encodedReceiptDataUrl
                 when {
-                    !paymentSettings.jazzCashEnabled -> errorMsg = "JazzCash deposits are currently disabled."
-                    dm < 10L -> errorMsg = "Enter at least 10 Diamonds."
-                    cleanTid.length < 4 -> errorMsg = "Enter a valid Transaction ID."
-                    isEncodingReceipt -> errorMsg = "Please wait while your receipt image finishes preparing."
-                    payload.isNullOrBlank() -> errorMsg = "Please upload your payment receipt image first."
+                    !paymentSettings.jazzCashEnabled -> {
+                        SoundEffectsManager.playError()
+                        errorMsg = "JazzCash deposits are currently disabled."
+                    }
+                    coins < 10L -> {
+                        SoundEffectsManager.playError()
+                        errorMsg = "Enter at least 10 F Coins."
+                    }
+                    cleanTid.length < 4 -> {
+                        SoundEffectsManager.playError()
+                        errorMsg = "Enter a valid Transaction ID."
+                    }
+                    isEncodingReceipt -> {
+                        SoundEffectsManager.playError()
+                        errorMsg = "Please wait while your receipt image finishes preparing."
+                    }
+                    payload.isNullOrBlank() -> {
+                        SoundEffectsManager.playError()
+                        errorMsg = "Please upload your payment receipt image first."
+                    }
                     else -> {
                         errorMsg = null
-                        onSubmit(dm, 0L, cleanTid, "", payload) {
-                            SoundEffectsManager.playDiamondChime()
-                            sentConfirmation = dm to cleanTid
-                            diamondsInput = ""
+                        onSubmit(coins, cleanTid, "", payload) {
+                            SoundEffectsManager.playCoinChime()
+                            sentConfirmation = coins to cleanTid
+                            fCoinsInput = ""
                             tidInput = ""
                             receiptPreviewUri = null
                             encodedReceiptDataUrl = null
@@ -623,7 +763,7 @@ private fun DepositJazzCashCard(
         )
     }
 
-    sentConfirmation?.let { (sentDiamonds, sentTid) ->
+    sentConfirmation?.let { (sentCoins, sentTid) ->
         AlertDialog(
             onDismissRequest = { sentConfirmation = null },
             containerColor = MidnightNavy,
@@ -647,7 +787,7 @@ private fun DepositJazzCashCard(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Your Diamond request for +$sentDiamonds Diamonds (TID: $sentTid) has been successfully sent to the Admin.",
+                        text = "Your F Coin request for +$sentCoins F Coins (TID: $sentTid) has been successfully sent to the Admin.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SoftWhite
                     )
@@ -677,12 +817,10 @@ private fun DepositJazzCashCard(
 @Composable
 private fun WithdrawalFormCard(
     fCoinBalance: Long,
-    winningBalance: Long,
     methods: List<String>,
     isBusy: Boolean,
-    onSubmit: (amount: Long, method: String, holder: String, accountNum: String, details: String, sourceCurrency: String) -> Unit
+    onSubmit: (amount: Long, method: String, holder: String, accountNum: String, details: String) -> Unit
 ) {
-    var sourceCurrency by remember { mutableStateOf("NOVA_COIN") }
     var amountInput by remember { mutableStateOf("") }
     var selectedMethod by remember { mutableStateOf(methods.firstOrNull() ?: "JazzCash") }
     var holderName by remember { mutableStateOf("") }
@@ -690,39 +828,23 @@ private fun WithdrawalFormCard(
     var details by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    val activeBalance = if (sourceCurrency == "NOVA_COIN") fCoinBalance else winningBalance
-
     HoloGlassCard(accentColor = SuccessGreen) {
-        Text("WITHDRAW PKR (1 F COIN = 1 PKR)", style = MaterialTheme.typography.titleSmall, color = SuccessGreen)
+        Text("WITHDRAW F COINS", style = MaterialTheme.typography.titleSmall, color = SuccessGreen)
         Text(
-            text = "F Coins: $fCoinBalance PKR • Winnings: $winningBalance PKR (Min 50)",
+            text = "Available: $fCoinBalance F Coins (Min 50 F Coins)",
             style = MaterialTheme.typography.bodySmall,
             color = MutedSlate
         )
         Spacer(modifier = Modifier.height(10.dp))
 
-        Text("SELECT BALANCE TO WITHDRAW", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = sourceCurrency == "NOVA_COIN",
-                onClick = { sourceCurrency = "NOVA_COIN" },
-                label = { Text("F Coins ($fCoinBalance PKR)", style = MaterialTheme.typography.labelSmall) },
-                modifier = Modifier.testTag("withdraw_source_fcoin")
-            )
-            FilterChip(
-                selected = sourceCurrency == "WINNINGS",
-                onClick = { sourceCurrency = "WINNINGS" },
-                label = { Text("Winnings ($winningBalance PKR)", style = MaterialTheme.typography.labelSmall) },
-                modifier = Modifier.testTag("withdraw_source_winnings")
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             methods.take(3).forEach { method ->
                 FilterChip(
                     selected = selectedMethod == method,
-                    onClick = { selectedMethod = method },
+                    onClick = {
+                        SoundEffectsManager.playClick()
+                        selectedMethod = method
+                    },
                     label = { Text(method, style = MaterialTheme.typography.labelSmall) }
                 )
             }
@@ -731,7 +853,7 @@ private fun WithdrawalFormCard(
         OutlinedTextField(
             value = amountInput,
             onValueChange = { amountInput = it.filter(Char::isDigit) },
-            label = { Text("Withdrawal Amount (PKR)") },
+            label = { Text("Withdrawal Amount (F Coins)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("withdraw_amount_input")
@@ -748,17 +870,17 @@ private fun WithdrawalFormCard(
         OutlinedTextField(
             value = accountNumber,
             onValueChange = { accountNumber = it },
-            label = { Text("$selectedMethod Account / Number") },
+            label = { Text("$selectedMethod Mobile / Account Number") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().testTag("withdraw_account_number_input")
         )
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedTextField(
             value = details,
             onValueChange = { details = it },
-            label = { Text("Additional Details (Optional)") },
+            label = { Text("Payment Details / Bank Note (Optional)") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().testTag("withdraw_details_input")
         )
 
         errorMsg?.let {
@@ -772,13 +894,26 @@ private fun WithdrawalFormCard(
             onClick = {
                 val amt = amountInput.toLongOrNull() ?: 0L
                 when {
-                    amt < 50L -> errorMsg = "Minimum withdrawal is 50 PKR."
-                    amt > activeBalance -> errorMsg = "Insufficient selected balance ($activeBalance PKR)."
-                    holderName.trim().length < 2 -> errorMsg = "Enter account holder name."
-                    accountNumber.trim().length < 5 -> errorMsg = "Enter valid account number."
+                    amt < 50L -> {
+                        SoundEffectsManager.playError()
+                        errorMsg = "Minimum withdrawal is 50 F Coins."
+                    }
+                    amt > fCoinBalance -> {
+                        SoundEffectsManager.playError()
+                        errorMsg = "Insufficient F Coins ($fCoinBalance F Coins available)."
+                    }
+                    holderName.trim().length < 2 -> {
+                        SoundEffectsManager.playError()
+                        errorMsg = "Enter account holder name."
+                    }
+                    accountNumber.trim().length < 5 -> {
+                        SoundEffectsManager.playError()
+                        errorMsg = "Enter valid account number."
+                    }
                     else -> {
                         errorMsg = null
-                        onSubmit(amt, selectedMethod, holderName, accountNumber, details, sourceCurrency)
+                        SoundEffectsManager.playSuccess()
+                        onSubmit(amt, selectedMethod, holderName, accountNumber, details)
                         amountInput = ""
                         details = ""
                     }
@@ -802,7 +937,7 @@ private fun CouponVaultCard(
     var code by remember { mutableStateOf("") }
     HoloGlassCard(accentColor = NeonViolet, secondaryAccent = ElectricCyan) {
         Text("ARENA COUPON VAULT", style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
-        Text("Redeem coupon codes for F Coins or Diamonds.", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
+        Text("Redeem coupon codes for bonus F Coins.", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
         Spacer(modifier = Modifier.height(10.dp))
         OutlinedTextField(
             value = code,
@@ -818,6 +953,8 @@ private fun CouponVaultCard(
                 if (code.trim().length >= 3) {
                     onRedeem(code)
                     code = ""
+                } else {
+                    SoundEffectsManager.playError()
                 }
             },
             enabled = code.trim().length >= 3 && !isBusy,

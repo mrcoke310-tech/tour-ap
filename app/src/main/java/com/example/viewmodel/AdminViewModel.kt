@@ -20,8 +20,8 @@ class AdminViewModel(
     private val _busy = MutableStateFlow(false)
     val isBusy = _busy.asStateFlow()
 
-    private val _lookedUpPlayer = MutableStateFlow<UserProfile?>(null)
-    val lookedUpPlayer = _lookedUpPlayer.asStateFlow()
+    private val _lookedUpSummary = MutableStateFlow<PlayerLookupSummary?>(null)
+    val lookedUpSummary = _lookedUpSummary.asStateFlow()
 
     private val _lookupLoading = MutableStateFlow(false)
     val lookupLoading = _lookupLoading.asStateFlow()
@@ -86,7 +86,6 @@ class AdminViewModel(
         gameMode: String,
         mapName: String,
         teamSizeType: String,
-        entryCurrency: String,
         entryFee: Long,
         prizePool: Long,
         perKillReward: Long,
@@ -96,8 +95,6 @@ class AdminViewModel(
         matchTimestampMillis: Long,
         status: String,
         rules: String,
-        vipOnly: Boolean,
-        vipDiscountPercent: Long,
         thumbnailKey: String,
         roomId: String,
         roomPassword: String,
@@ -106,9 +103,9 @@ class AdminViewModel(
         onDone: () -> Unit
     ) = runAdminTask("Tournament saved & synced", onDone) {
         adminRepo.saveTournament(
-            existingId, title, gameMode, mapName, teamSizeType, entryCurrency, entryFee,
+            existingId, title, gameMode, mapName, teamSizeType, entryFee,
             prizePool, perKillReward, maxPlayers, matchDate, matchTime, matchTimestampMillis, status, rules,
-            vipOnly, vipDiscountPercent, thumbnailKey, roomId, roomPassword, roomOpeningTime, roomInstructions
+            thumbnailKey, roomId, roomPassword, roomOpeningTime, roomInstructions
         )
     }
 
@@ -119,7 +116,7 @@ class AdminViewModel(
         runAdminTask("Participant removed & refunded") { adminRepo.removeParticipantAndRefund(tournament, participant, reason) }
 
     fun reviewDeposit(request: DiamondRequest, approve: Boolean, reason: String = "") =
-        runAdminTask(if (approve) "Deposit approved & Diamonds credited" else "Deposit rejected") {
+        runAdminTask(if (approve) "Deposit approved & F Coins credited" else "Deposit rejected") {
             adminRepo.reviewDepositRequest(request, approve, reason)
         }
 
@@ -130,16 +127,32 @@ class AdminViewModel(
 
     fun adjustUser(
         user: UserProfile,
-        novaDelta: Long,
-        diamondDelta: Long,
-        vipActive: Boolean,
-        vipDays: Long,
-        vipDiscountPercent: Long,
+        coinDelta: Long,
         accountStatus: String,
         reason: String,
         onDone: () -> Unit
-    ) = runAdminTask("User updated & audit logged", onDone) {
-        adminRepo.adjustUserAccount(user, novaDelta, diamondDelta, vipActive, vipDays, vipDiscountPercent, accountStatus, reason)
+    ) {
+        viewModelScope.launch {
+            _busy.value = true
+            val res = adminRepo.adjustUserAccount(user, coinDelta, accountStatus, reason)
+            _busy.value = false
+            res.onSuccess {
+                _lookedUpSummary.value = _lookedUpSummary.value?.let { summary ->
+                    if (summary.player.userId == user.userId) {
+                        summary.copy(
+                            player = summary.player.copy(
+                                novaCoins = (summary.player.novaCoins + coinDelta).coerceAtLeast(0L),
+                                accountStatus = accountStatus
+                            )
+                        )
+                    } else summary
+                }
+                _feedback.value = FeedbackBanner("Player updated & audit logged")
+                onDone()
+            }.onFailure {
+                _feedback.value = FeedbackBanner(it.localizedMessage ?: "Admin operation failed", isError = true)
+            }
+        }
     }
 
     fun publishResult(
@@ -151,7 +164,7 @@ class AdminViewModel(
         winningAmount: Long,
         note: String,
         onDone: () -> Unit
-    ) = runAdminTask("Result published & prize credited", onDone) {
+    ) = runAdminTask("Result published & F Coins credited", onDone) {
         adminRepo.publishMatchResultAndPayout(tournament, participant, placement, kills, pointsEarned, winningAmount, note)
     }
 
@@ -164,13 +177,13 @@ class AdminViewModel(
         pointsEarned: Long,
         note: String,
         onDone: () -> Unit
-    ) = runAdminTask("Winner crowned & title assigned!", onDone) {
+    ) = runAdminTask("Winner crowned & F Coins credited!", onDone) {
         adminRepo.decideTournamentWinner(tournament, participant, winnerTitle, prizeAmount, kills, pointsEarned, note)
     }
 
-    fun saveCoupon(code: String, rewardType: String, rewardAmount: Long, vipDays: Long, usageLimit: Long, onDone: () -> Unit) =
+    fun saveCoupon(code: String, rewardAmount: Long, usageLimit: Long, onDone: () -> Unit) =
         runAdminTask("Coupon $code created", onDone) {
-            adminRepo.saveCoupon(code, rewardType, rewardAmount, vipDays, usageLimit, true)
+            adminRepo.saveCoupon(code, rewardAmount, usageLimit, true)
         }
 
     fun toggleCoupon(coupon: Coupon) =
@@ -202,9 +215,9 @@ class AdminViewModel(
             adminRepo.savePaymentSettings(number, holder, enabled, instructions)
         }
 
-    fun saveAppSettings(appName: String, supportEmail: String, refBonus: Long, vipDiscount: Long, maintenance: Boolean, banner: String) =
+    fun saveAppSettings(appName: String, supportEmail: String, refBonus: Long, maintenance: Boolean, banner: String) =
         runAdminTask("Global App Settings updated!") {
-            adminRepo.saveAppSettings(appName, supportEmail, refBonus, vipDiscount, maintenance, banner)
+            adminRepo.saveAppSettings(appName, supportEmail, refBonus, maintenance, banner)
         }
 
     fun replyTicket(ticket: SupportTicket, newStatus: String, reply: String, internalNote: String, onDone: () -> Unit) =
@@ -212,15 +225,27 @@ class AdminViewModel(
             adminRepo.adminReplyAndUpdateTicket(ticket, newStatus, reply, internalNote)
         }
 
+    fun clearAllDeposits() =
+        runAdminTask("All deposit receipts cleared") { adminRepo.clearAllDeposits() }
+
+    fun clearAllWithdrawals() =
+        runAdminTask("All withdrawal history cleared") { adminRepo.clearAllWithdrawals() }
+
+    fun clearAllMatchResults() =
+        runAdminTask("All match results cleared") { adminRepo.clearAllMatchResults() }
+
+    fun clearAllAuditLogs() =
+        runAdminTask("All audit logs cleared") { adminRepo.clearAllAuditLogs() }
+
     fun lookupPlayerById(playerIdCode: String) {
         viewModelScope.launch {
             _lookupLoading.value = true
             _lookupError.value = null
-            _lookedUpPlayer.value = null
+            _lookedUpSummary.value = null
             val res = adminRepo.findPlayerByIdCode(playerIdCode)
             _lookupLoading.value = false
-            res.onSuccess { user ->
-                _lookedUpPlayer.value = user
+            res.onSuccess { summary ->
+                _lookedUpSummary.value = summary
             }.onFailure { err ->
                 _lookupError.value = err.localizedMessage ?: "Player not found"
             }
@@ -228,30 +253,8 @@ class AdminViewModel(
     }
 
     fun clearLookedUpPlayer() {
-        _lookedUpPlayer.value = null
+        _lookedUpSummary.value = null
         _lookupError.value = null
-    }
-
-    fun grantOrRevokeVip(
-        user: UserProfile,
-        vipActive: Boolean,
-        vipDays: Long,
-        vipDiscountPercent: Long,
-        reason: String
-    ) {
-        viewModelScope.launch {
-            _busy.value = true
-            val res = adminRepo.setVipBadgeById(user, vipActive, vipDays, vipDiscountPercent, reason)
-            _busy.value = false
-            res.onSuccess { updated ->
-                _lookedUpPlayer.value = updated
-                _feedback.value = FeedbackBanner(
-                    if (vipActive) "VIP Badge granted to ${updated.username}!" else "VIP Badge revoked from ${updated.username}."
-                )
-            }.onFailure {
-                _feedback.value = FeedbackBanner(it.localizedMessage ?: "VIP update failed", isError = true)
-            }
-        }
     }
 
     fun warnPlayer(user: UserProfile, warningMessage: String, onDone: () -> Unit = {}) {
@@ -260,7 +263,9 @@ class AdminViewModel(
             val res = adminRepo.sendWarningToPlayer(user, warningMessage)
             _busy.value = false
             res.onSuccess { updated ->
-                _lookedUpPlayer.value = updated
+                _lookedUpSummary.value = _lookedUpSummary.value?.let {
+                    if (it.player.userId == updated.userId) it.copy(player = updated) else it
+                }
                 _feedback.value = FeedbackBanner("Warning sent to ${updated.username}!")
                 onDone()
             }.onFailure {
@@ -269,15 +274,28 @@ class AdminViewModel(
         }
     }
 
-    fun banOrUnbanPlayer(user: UserProfile, banned: Boolean, reason: String, onDone: () -> Unit = {}) {
+    fun banOrUnbanPlayer(
+        user: UserProfile,
+        banned: Boolean,
+        reason: String,
+        isPermanent: Boolean = true,
+        durationHours: Long = 0L,
+        onDone: () -> Unit = {}
+    ) {
         viewModelScope.launch {
             _busy.value = true
-            val res = adminRepo.setBanStatusByAdmin(user, banned, reason)
+            val res = adminRepo.setBanStatusByAdmin(user, banned, reason, isPermanent, durationHours)
             _busy.value = false
             res.onSuccess { updated ->
-                _lookedUpPlayer.value = updated
+                _lookedUpSummary.value = _lookedUpSummary.value?.let {
+                    if (it.player.userId == updated.userId) it.copy(player = updated) else it
+                }
                 _feedback.value = FeedbackBanner(
-                    if (banned) "${updated.username} has been banned." else "${updated.username} has been unbanned."
+                    when {
+                        !banned -> "${updated.username} has been unbanned."
+                        isPermanent -> "${updated.username} permanently banned."
+                        else -> "${updated.username} temporarily banned (${durationHours}h)."
+                    }
                 )
                 onDone()
             }.onFailure {

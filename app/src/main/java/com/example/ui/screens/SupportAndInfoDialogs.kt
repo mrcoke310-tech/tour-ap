@@ -30,6 +30,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.audio.SoundEffectsManager
 import com.example.data.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
@@ -38,9 +39,13 @@ import kotlinx.coroutines.flow.Flow
 @Composable
 fun NotificationsModalDialog(
     notifications: List<AppNotification>,
+    isBusy: Boolean = false,
     onMarkRead: (String) -> Unit,
+    onClearAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var confirmClear by remember { mutableStateOf(false) }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -60,16 +65,34 @@ fun NotificationsModalDialog(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = ElectricCyan)
                     Text("NOTIFICATION CENTER", style = MaterialTheme.typography.titleMedium, color = SoftWhite)
                 }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("close_notifications_button")
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close notifications", tint = MutedSlate)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (notifications.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                SoundEffectsManager.playClick()
+                                confirmClear = true
+                            },
+                            enabled = !isBusy,
+                            modifier = Modifier.testTag("clear_all_notifications_button")
+                        ) {
+                            Text("CLEAR ALL", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            SoundEffectsManager.playClick()
+                            onDismiss()
+                        },
+                        modifier = Modifier.testTag("close_notifications_button")
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close notifications", tint = MutedSlate)
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -93,6 +116,7 @@ fun NotificationsModalDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    SoundEffectsManager.playClick()
                                     if (!item.read && item.id.isNotBlank()) onMarkRead(item.id)
                                 },
                             shape = RoundedCornerShape(14.dp),
@@ -127,6 +151,31 @@ fun NotificationsModalDialog(
             }
         }
     }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = MidnightNavy,
+            title = { Text("Clear All Notifications?", color = ErrorRed) },
+            text = { Text("This will permanently remove all notifications from your inbox.", color = SoftWhite) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        SoundEffectsManager.playSuccess()
+                        confirmClear = false
+                        onClearAll()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = SoftWhite)
+                ) { Text("CLEAR ALL") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    SoundEffectsManager.playClick()
+                    confirmClear = false
+                }) { Text("CANCEL", color = MutedSlate) }
+            }
+        )
+    }
 }
 
 @Composable
@@ -147,7 +196,7 @@ fun SupportTicketCreatorDialog(
         listOf(
             "Login/Account issues",
             "Payment problems",
-            "Diamond deposit pending/missing",
+            "F Coin deposit pending/missing",
             "Withdrawal issues",
             "Tournament join issues",
             "Room ID/Password issues",
@@ -212,7 +261,10 @@ fun SupportTicketCreatorDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("REPORT A PROBLEM", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
-                        IconButton(onClick = onDismiss) {
+                        IconButton(onClick = {
+                            SoundEffectsManager.playClick()
+                            onDismiss()
+                        }) {
                             Icon(Icons.Filled.Close, contentDescription = "Close", tint = MutedSlate)
                         }
                     }
@@ -222,7 +274,10 @@ fun SupportTicketCreatorDialog(
                         items(categories) { cat ->
                             FilterChip(
                                 selected = selectedCategory == cat,
-                                onClick = { selectedCategory = cat },
+                                onClick = {
+                                    SoundEffectsManager.playClick()
+                                    selectedCategory = cat
+                                },
                                 label = { Text(cat, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
@@ -346,7 +401,10 @@ fun SupportTicketChatDialog(
                         else -> ElectricCyan
                     }
                 )
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = {
+                    SoundEffectsManager.playClick()
+                    onDismiss()
+                }) {
                     Icon(Icons.Filled.Close, contentDescription = "Close", tint = MutedSlate)
                 }
             }
@@ -417,7 +475,10 @@ fun SupportTicketChatDialog(
                         onClick = {
                             val trimmed = replyText.trim()
                             if (trimmed.isNotBlank()) {
+                                SoundEffectsManager.playSuccess()
                                 onSendReply(trimmed) { replyText = "" }
+                            } else {
+                                SoundEffectsManager.playError()
                             }
                         },
                         enabled = !isBusy && replyText.isNotBlank(),

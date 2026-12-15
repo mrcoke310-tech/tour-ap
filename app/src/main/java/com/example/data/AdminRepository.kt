@@ -182,7 +182,6 @@ class AdminRepository(
         gameMode: String,
         mapName: String,
         teamSizeType: String,
-        entryCurrency: String,
         entryFee: Long,
         prizePool: Long,
         perKillReward: Long,
@@ -192,8 +191,6 @@ class AdminRepository(
         matchTimestampMillis: Long,
         status: String,
         rules: String,
-        vipOnly: Boolean,
-        vipDiscountPercent: Long,
         thumbnailKey: String,
         roomId: String,
         roomPassword: String,
@@ -213,7 +210,7 @@ class AdminRepository(
                 "gameMode" to gameMode.trim().take(40),
                 "mapName" to mapName.trim().take(40),
                 "teamSizeType" to teamSizeType,
-                "entryCurrency" to entryCurrency,
+                "entryCurrency" to "NOVA_COIN",
                 "entryFee" to entryFee.coerceAtLeast(0L),
                 "prizePool" to prizePool.coerceAtLeast(0L),
                 "perKillReward" to perKillReward.coerceAtLeast(0L),
@@ -223,8 +220,8 @@ class AdminRepository(
                 "matchTimestampMillis" to effectiveTimestamp,
                 "status" to status,
                 "rules" to rules.trim().take(4000),
-                "vipOnly" to vipOnly,
-                "vipDiscountPercent" to vipDiscountPercent.coerceIn(0L, 90L),
+                "vipOnly" to false,
+                "vipDiscountPercent" to 0L,
                 "thumbnailKey" to thumbnailKey.take(60),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -299,8 +296,10 @@ class AdminRepository(
             val tourRef = db.collection("tournaments").document(tournament.id)
             val partRef = tourRef.collection("participants").document(participant.id)
             val userRef = db.collection("users").document(participant.userId)
+            val lbRef = db.collection("leaderboard_public").document(participant.userId)
             val txId = "refund_${tournament.id}_${participant.userId}_${System.currentTimeMillis()}"
             val txRef = db.collection("transactions").document(txId)
+            val ledgerRef = db.collection("coin_ledger").document("cl_$txId")
             val notifRef = db.collection("notifications").document("notif_$txId")
             val logRef = db.collection("admin_audit_logs").document("log_$txId")
 
@@ -312,9 +311,9 @@ class AdminRepository(
                     ?: throw IllegalStateException("User missing")
                 val tour = transaction.get(tourRef).toObject(Tournament::class.java)
                     ?: throw IllegalStateException("Tournament missing")
+                val lbSnap = transaction.get(lbRef)
 
-                val isNova = part.currencyUsed == "NOVA_COIN"
-                val prevBal = if (isNova) user.novaCoins else user.diamonds
+                val prevBal = user.novaCoins
                 val newBal = prevBal + part.feePaid
 
                 transaction.update(
@@ -333,20 +332,34 @@ class AdminRepository(
                     )
                 )
                 if (part.feePaid > 0L) {
-                    val field = if (isNova) "novaCoins" else "diamonds"
-                    transaction.update(userRef, mapOf(field to newBal, "updatedAt" to FieldValue.serverTimestamp()))
+                    transaction.update(userRef, mapOf("novaCoins" to newBal, "updatedAt" to FieldValue.serverTimestamp()))
+                    if (lbSnap.exists()) {
+                        transaction.update(lbRef, mapOf("fCoins" to newBal, "updatedAt" to FieldValue.serverTimestamp()))
+                    }
                     transaction.set(
                         txRef,
                         mapOf(
                             "userId" to participant.userId,
                             "txCode" to "RFD-${UUID.randomUUID().toString().take(7).uppercase()}",
                             "txType" to "REFUND",
-                            "currency" to part.currencyUsed,
+                            "currency" to "NOVA_COIN",
                             "amount" to part.feePaid,
                             "previousBalance" to prevBal,
                             "newBalance" to newBal,
                             "status" to "REFUNDED",
-                            "description" to "Refund from ${tournament.title}: $reason".take(300),
+                            "description" to "Refund ${part.feePaid} F Coins from ${tournament.title}: $reason".take(300),
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    transaction.set(
+                        ledgerRef,
+                        mapOf(
+                            "userId" to participant.userId,
+                            "entryType" to "REFUND",
+                            "delta" to part.feePaid,
+                            "balanceAfter" to newBal,
+                            "description" to "Tournament refund: ${tournament.title}".take(300),
+                            "referenceId" to tournament.id,
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     )
@@ -356,7 +369,7 @@ class AdminRepository(
                     mapOf(
                         "userId" to participant.userId,
                         "title" to "Removed from ${tournament.title}",
-                        "body" to "Reason: $reason. Entry fee refunded if applicable.",
+                        "body" to "Reason: $reason. Entry F Coins refunded if applicable.",
                         "category" to "TOURNAMENT",
                         "read" to false,
                         "createdAt" to FieldValue.serverTimestamp()
@@ -387,8 +400,10 @@ class AdminRepository(
 
             val reqRef = db.collection("diamond_requests").document(request.id)
             val userRef = db.collection("users").document(request.userId)
+            val lbRef = db.collection("leaderboard_public").document(request.userId)
             val txId = "dep_${request.id}"
             val txRef = db.collection("transactions").document(txId)
+            val ledgerRef = db.collection("coin_ledger").document("cl_$txId")
             val notifRef = db.collection("notifications").document("notif_$txId")
             val logRef = db.collection("admin_audit_logs").document("log_$txId")
 
@@ -400,10 +415,11 @@ class AdminRepository(
                 }
                 val user = transaction.get(userRef).toObject(UserProfile::class.java)
                     ?: throw IllegalStateException("User not found")
+                val lbSnap = transaction.get(lbRef)
 
                 if (approve) {
-                    val prevDiamonds = user.diamonds
-                    val newDiamonds = prevDiamonds + latestReq.amountDiamonds
+                    val prevCoins = user.novaCoins
+                    val newCoins = prevCoins + latestReq.amountDiamonds
                     transaction.update(
                         reqRef,
                         mapOf(
@@ -414,22 +430,43 @@ class AdminRepository(
                     transaction.update(
                         userRef,
                         mapOf(
-                            "diamonds" to newDiamonds,
+                            "novaCoins" to newCoins,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     )
+                    if (lbSnap.exists()) {
+                        transaction.update(
+                            lbRef,
+                            mapOf(
+                                "fCoins" to newCoins,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
                     transaction.set(
                         txRef,
                         mapOf(
                             "userId" to latestReq.userId,
                             "txCode" to "DEP-${latestReq.transactionRef.take(10).uppercase()}",
                             "txType" to "DIAMOND_DEPOSIT",
-                            "currency" to "DIAMONDS",
+                            "currency" to "NOVA_COIN",
                             "amount" to latestReq.amountDiamonds,
-                            "previousBalance" to prevDiamonds,
-                            "newBalance" to newDiamonds,
+                            "previousBalance" to prevCoins,
+                            "newBalance" to newCoins,
                             "status" to "COMPLETED",
-                            "description" to "JazzCash Deposit Approved (TID: ${latestReq.transactionRef})".take(300),
+                            "description" to "JazzCash Deposit Approved (+${latestReq.amountDiamonds} F Coins, TID: ${latestReq.transactionRef})".take(300),
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    transaction.set(
+                        ledgerRef,
+                        mapOf(
+                            "userId" to latestReq.userId,
+                            "entryType" to "ADMIN_CREDIT",
+                            "delta" to latestReq.amountDiamonds,
+                            "balanceAfter" to newCoins,
+                            "description" to "JazzCash F Coin Deposit (TID: ${latestReq.transactionRef})".take(300),
+                            "referenceId" to request.id,
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     )
@@ -437,8 +474,8 @@ class AdminRepository(
                         notifRef,
                         mapOf(
                             "userId" to latestReq.userId,
-                            "title" to "Diamonds Credited!",
-                            "body" to "+${latestReq.amountDiamonds} Diamonds added from JazzCash TID ${latestReq.transactionRef}.",
+                            "title" to "F Coins Credited!",
+                            "body" to "+${latestReq.amountDiamonds} F Coins added from JazzCash TID ${latestReq.transactionRef}.",
                             "category" to "WALLET",
                             "read" to false,
                             "createdAt" to FieldValue.serverTimestamp()
@@ -446,7 +483,7 @@ class AdminRepository(
                     )
                     transaction.set(
                         logRef,
-                        newAuditLogMap(adminUid, adminEmail, "APPROVE_DEPOSIT", "diamond_request", request.id, "Verified TID ${latestReq.transactionRef}", "${latestReq.amountDiamonds} Diamonds")
+                        newAuditLogMap(adminUid, adminEmail, "APPROVE_DEPOSIT", "fcoin_deposit", request.id, "Verified TID ${latestReq.transactionRef}", "${latestReq.amountDiamonds} F Coins")
                     )
                 } else {
                     transaction.update(
@@ -470,7 +507,7 @@ class AdminRepository(
                     )
                     transaction.set(
                         logRef,
-                        newAuditLogMap(adminUid, adminEmail, "REJECT_DEPOSIT", "diamond_request", request.id, rejectionReason.trim())
+                        newAuditLogMap(adminUid, adminEmail, "REJECT_DEPOSIT", "fcoin_deposit", request.id, rejectionReason.trim())
                     )
                 }
             }.await()
@@ -509,6 +546,7 @@ class AdminRepository(
                 }
                 val user = transaction.get(userRef).toObject(UserProfile::class.java)
                     ?: throw IllegalStateException("User missing")
+                val lbSnap = transaction.get(lbRef)
 
                 val updates = mutableMapOf<String, Any>(
                     "status" to newStatus,
@@ -518,20 +556,27 @@ class AdminRepository(
                 if (rejectionReason.isNotBlank()) updates["rejectionReason"] = rejectionReason.trim().take(300)
                 transaction.update(wdRef, updates)
 
-                val isFCoinSource = latest.sourceCurrency == "NOVA_COIN"
-                val curBal = if (isFCoinSource) user.novaCoins else user.winningBalance
+                val isLegacyWinning = latest.sourceCurrency == "WINNINGS" && user.novaCoins == 0L && user.winningBalance > 0L
+                val curBal = if (isLegacyWinning) user.winningBalance else user.novaCoins
 
                 if (newStatus == "REJECTED") {
                     val restored = curBal + latest.amount
-                    if (isFCoinSource) {
+                    if (isLegacyWinning) {
+                        transaction.update(
+                            userRef,
+                            mapOf("winningBalance" to restored, "updatedAt" to FieldValue.serverTimestamp())
+                        )
+                    } else {
                         transaction.update(
                             userRef,
                             mapOf("novaCoins" to restored, "updatedAt" to FieldValue.serverTimestamp())
                         )
-                        transaction.update(
-                            lbRef,
-                            mapOf("fCoins" to restored, "updatedAt" to FieldValue.serverTimestamp())
-                        )
+                        if (lbSnap.exists()) {
+                            transaction.update(
+                                lbRef,
+                                mapOf("fCoins" to restored, "updatedAt" to FieldValue.serverTimestamp())
+                            )
+                        }
                         transaction.set(
                             ledgerRef,
                             mapOf(
@@ -544,11 +589,6 @@ class AdminRepository(
                                 "createdAt" to FieldValue.serverTimestamp()
                             )
                         )
-                    } else {
-                        transaction.update(
-                            userRef,
-                            mapOf("winningBalance" to restored, "updatedAt" to FieldValue.serverTimestamp())
-                        )
                     }
                     transaction.set(
                         txRef,
@@ -556,12 +596,12 @@ class AdminRepository(
                             "userId" to latest.userId,
                             "txCode" to "WDR-${UUID.randomUUID().toString().take(7).uppercase()}",
                             "txType" to "REFUND",
-                            "currency" to if (isFCoinSource) "NOVA_COIN" else "WINNINGS",
+                            "currency" to "NOVA_COIN",
                             "amount" to latest.amount,
                             "previousBalance" to curBal,
                             "newBalance" to restored,
                             "status" to "REFUNDED",
-                            "description" to "Withdrawal rejected & restored: ${rejectionReason.trim()}".take(300),
+                            "description" to "Withdrawal rejected & restored (+${latest.amount} F Coins): ${rejectionReason.trim()}".take(300),
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     )
@@ -572,12 +612,12 @@ class AdminRepository(
                             "userId" to latest.userId,
                             "txCode" to "PAID-${paymentReference.ifBlank { withdrawal.id.take(6) }.uppercase()}",
                             "txType" to "WITHDRAWAL",
-                            "currency" to if (isFCoinSource) "NOVA_COIN" else "WINNINGS",
+                            "currency" to "NOVA_COIN",
                             "amount" to latest.amount,
                             "previousBalance" to curBal,
                             "newBalance" to curBal,
                             "status" to "COMPLETED",
-                            "description" to "Withdrawal paid (${latest.amount} PKR) via ${latest.paymentMethod} Ref: $paymentReference".take(300),
+                            "description" to "Withdrawal paid (${latest.amount} F Coins) via ${latest.paymentMethod} Ref: $paymentReference".take(300),
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     )
@@ -589,9 +629,9 @@ class AdminRepository(
                         "userId" to latest.userId,
                         "title" to "Withdrawal Update: $newStatus",
                         "body" to when (newStatus) {
-                            "PAID" -> "Your withdrawal of ${latest.amount} PKR has been paid. Ref: $paymentReference"
-                            "REJECTED" -> "Withdrawal rejected (${rejectionReason.trim()}). Balance restored to your account."
-                            else -> "Your withdrawal of ${latest.amount} PKR is now $newStatus."
+                            "PAID" -> "Your withdrawal of ${latest.amount} F Coins has been paid. Ref: $paymentReference"
+                            "REJECTED" -> "Withdrawal rejected (${rejectionReason.trim()}). ${latest.amount} F Coins restored."
+                            else -> "Your withdrawal of ${latest.amount} F Coins is now $newStatus."
                         },
                         "category" to "WALLET",
                         "read" to false,
@@ -617,11 +657,7 @@ class AdminRepository(
 
     suspend fun adjustUserAccount(
         targetUser: UserProfile,
-        novaDelta: Long,
-        diamondDelta: Long,
-        vipActive: Boolean,
-        vipDays: Long,
-        vipDiscountPercent: Long,
+        coinDelta: Long,
         accountStatus: String,
         reason: String
     ): Result<Unit> {
@@ -637,42 +673,35 @@ class AdminRepository(
             db.runTransaction { transaction ->
                 val latest = transaction.get(userRef).toObject(UserProfile::class.java)
                     ?: throw IllegalStateException("User not found")
-                val newNova = (latest.novaCoins + novaDelta).coerceAtLeast(0L)
-                val newDiamonds = (latest.diamonds + diamondDelta).coerceAtLeast(0L)
-                val newVipExpiry = if (vipActive) {
-                    val base = maxOf(System.currentTimeMillis(), latest.vipExpiryMillis)
-                    if (vipDays > 0L) base + vipDays * 86_400_000L else latest.vipExpiryMillis
-                } else 0L
+                val lbSnap = transaction.get(lbRef)
+                val newCoins = (latest.novaCoins + coinDelta).coerceAtLeast(0L)
 
                 transaction.update(
                     userRef,
                     mapOf(
-                        "novaCoins" to newNova,
-                        "diamonds" to newDiamonds,
-                        "vipActive" to vipActive,
-                        "vipExpiryMillis" to newVipExpiry,
-                        "vipDiscountPercent" to if (vipActive) vipDiscountPercent.coerceIn(0L, 90L) else 0L,
+                        "novaCoins" to newCoins,
                         "accountStatus" to accountStatus,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                transaction.update(
-                    lbRef,
-                    mapOf(
-                        "vipActive" to vipActive,
-                        "fCoins" to newNova,
-                        "updatedAt" to FieldValue.serverTimestamp()
+                if (lbSnap.exists()) {
+                    transaction.update(
+                        lbRef,
+                        mapOf(
+                            "fCoins" to newCoins,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                )
+                }
 
-                if (novaDelta != 0L) {
+                if (coinDelta != 0L) {
                     transaction.set(
                         db.collection("coin_ledger").document("adj_nova_${targetUser.userId}_$stamp"),
                         mapOf(
                             "userId" to targetUser.userId,
-                            "entryType" to if (novaDelta > 0) "ADMIN_CREDIT" else "ADMIN_DEBIT",
-                            "delta" to novaDelta,
-                            "balanceAfter" to newNova,
+                            "entryType" to if (coinDelta > 0) "ADMIN_CREDIT" else "ADMIN_DEBIT",
+                            "delta" to coinDelta,
+                            "balanceAfter" to newCoins,
                             "description" to "Admin adjustment: ${reason.trim()}".take(300),
                             "referenceId" to adminUid,
                             "createdAt" to FieldValue.serverTimestamp()
@@ -685,29 +714,11 @@ class AdminRepository(
                             "txCode" to "ADM-${UUID.randomUUID().toString().take(6).uppercase()}",
                             "txType" to "ADMIN_ADJUSTMENT",
                             "currency" to "NOVA_COIN",
-                            "amount" to kotlin.math.abs(novaDelta),
+                            "amount" to kotlin.math.abs(coinDelta),
                             "previousBalance" to latest.novaCoins,
-                            "newBalance" to newNova,
+                            "newBalance" to newCoins,
                             "status" to "COMPLETED",
                             "description" to "Admin F Coin adjustment: ${reason.trim()}".take(300),
-                            "createdAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-
-                if (diamondDelta != 0L) {
-                    transaction.set(
-                        db.collection("transactions").document("tx_adj_dia_${targetUser.userId}_$stamp"),
-                        mapOf(
-                            "userId" to targetUser.userId,
-                            "txCode" to "ADM-${UUID.randomUUID().toString().take(6).uppercase()}",
-                            "txType" to "ADMIN_ADJUSTMENT",
-                            "currency" to "DIAMONDS",
-                            "amount" to kotlin.math.abs(diamondDelta),
-                            "previousBalance" to latest.diamonds,
-                            "newBalance" to newDiamonds,
-                            "status" to "COMPLETED",
-                            "description" to "Admin Diamond adjustment: ${reason.trim()}".take(300),
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     )
@@ -729,7 +740,7 @@ class AdminRepository(
                     logRef,
                     newAuditLogMap(
                         adminUid, adminEmail, "USER_ADJUSTMENT", "user", targetUser.userId,
-                        reason.trim(), "F Coins:$novaDelta, Diamonds:$diamondDelta, VIP:$vipActive, Status:$accountStatus"
+                        reason.trim(), "F Coins:$coinDelta, Status:$accountStatus"
                     )
                 )
             }.await()
@@ -759,6 +770,7 @@ class AdminRepository(
             val lbRef = db.collection("leaderboard_public").document(participant.userId)
             val tourRef = db.collection("tournaments").document(tournament.id)
             val txRef = db.collection("transactions").document("tx_win_$resultId")
+            val ledgerRef = db.collection("coin_ledger").document("cl_win_$resultId")
             val notifRef = db.collection("notifications").document("notif_win_$resultId")
             val logRef = db.collection("admin_audit_logs").document("log_win_$resultId")
 
@@ -769,10 +781,12 @@ class AdminRepository(
                 }
                 val user = transaction.get(userRef).toObject(UserProfile::class.java)
                     ?: throw IllegalStateException("Player account not found")
+                val lbSnap = transaction.get(lbRef)
 
+                val safeWin = winningAmount.coerceAtLeast(0L)
                 val isWinner = placement == 1L
-                val newWinBal = user.winningBalance + winningAmount.coerceAtLeast(0L)
-                val newTotalWinnings = user.totalWinnings + winningAmount.coerceAtLeast(0L)
+                val newCoins = user.novaCoins + safeWin
+                val newTotalWinnings = user.totalWinnings + safeWin
                 val newTotalWins = user.totalWins + if (isWinner) 1L else 0L
                 val newTotalKills = user.totalKills + kills.coerceAtLeast(0L)
                 val newTotalPoints = user.totalPoints + pointsEarned.coerceAtLeast(0L)
@@ -787,7 +801,7 @@ class AdminRepository(
                         "placement" to placement.coerceIn(1L, 500L),
                         "kills" to kills.coerceAtLeast(0L),
                         "pointsEarned" to pointsEarned.coerceAtLeast(0L),
-                        "winningAmount" to winningAmount.coerceAtLeast(0L),
+                        "winningAmount" to safeWin,
                         "published" to true,
                         "payoutCredited" to true,
                         "resultNote" to note.trim().take(300),
@@ -799,7 +813,7 @@ class AdminRepository(
                 transaction.update(
                     userRef,
                     mapOf(
-                        "winningBalance" to newWinBal,
+                        "novaCoins" to newCoins,
                         "totalWinnings" to newTotalWinnings,
                         "totalWins" to newTotalWins,
                         "totalKills" to newTotalKills,
@@ -807,16 +821,19 @@ class AdminRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                transaction.update(
-                    lbRef,
-                    mapOf(
-                        "totalWinnings" to newTotalWinnings,
-                        "totalWins" to newTotalWins,
-                        "totalKills" to newTotalKills,
-                        "totalPoints" to newTotalPoints,
-                        "updatedAt" to FieldValue.serverTimestamp()
+                if (lbSnap.exists()) {
+                    transaction.update(
+                        lbRef,
+                        mapOf(
+                            "fCoins" to newCoins,
+                            "totalWinnings" to newTotalWinnings,
+                            "totalWins" to newTotalWins,
+                            "totalKills" to newTotalKills,
+                            "totalPoints" to newTotalPoints,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                )
+                }
                 transaction.update(
                     tourRef,
                     mapOf(
@@ -825,19 +842,31 @@ class AdminRepository(
                     )
                 )
 
-                if (winningAmount > 0L) {
+                if (safeWin > 0L) {
                     transaction.set(
                         txRef,
                         mapOf(
                             "userId" to participant.userId,
                             "txCode" to "WIN-${tournament.id.take(5).uppercase()}-${placement}",
                             "txType" to "WINNING_REWARD",
-                            "currency" to "WINNINGS",
-                            "amount" to winningAmount,
-                            "previousBalance" to user.winningBalance,
-                            "newBalance" to newWinBal,
+                            "currency" to "NOVA_COIN",
+                            "amount" to safeWin,
+                            "previousBalance" to user.novaCoins,
+                            "newBalance" to newCoins,
                             "status" to "COMPLETED",
-                            "description" to "Rank #$placement ($kills kills) in ${tournament.title}".take(300),
+                            "description" to "Rank #$placement ($kills kills) in ${tournament.title} (+$safeWin F Coins)".take(300),
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    transaction.set(
+                        ledgerRef,
+                        mapOf(
+                            "userId" to participant.userId,
+                            "entryType" to "TOURNAMENT_PRIZE",
+                            "delta" to safeWin,
+                            "balanceAfter" to newCoins,
+                            "description" to "Rank #$placement prize in ${tournament.title}".take(300),
+                            "referenceId" to tournament.id,
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     )
@@ -848,7 +877,7 @@ class AdminRepository(
                     mapOf(
                         "userId" to participant.userId,
                         "title" to "Match Results Published!",
-                        "body" to "${tournament.title}: Rank #$placement, $kills Kills, +$winningAmount Prize credited!",
+                        "body" to "${tournament.title}: Rank #$placement, $kills Kills, +$safeWin F Coins Prize credited!",
                         "category" to "RESULT",
                         "read" to false,
                         "createdAt" to FieldValue.serverTimestamp()
@@ -859,7 +888,7 @@ class AdminRepository(
                     logRef,
                     newAuditLogMap(
                         adminUid, adminEmail, "PUBLISH_RESULT_PAYOUT", "match_result", resultId,
-                        "Rank #$placement payout $winningAmount", "${participant.freeFireIgn} (${kills}K)"
+                        "Rank #$placement payout $safeWin F Coins", "${participant.freeFireIgn} (${kills}K)"
                     )
                 )
             }.await()
@@ -883,7 +912,6 @@ class AdminRepository(
     ): Result<Unit> {
         return try {
             val (adminUid, adminEmail) = requireAdminUser()
-            val cleanTitle = winnerTitle.trim().ifBlank { "${tournament.title} Champion" }.take(120)
             val resultId = "res_${tournament.id}_${participant.userId}"
             val resultRef = db.collection("match_results").document(resultId)
             val userRef = db.collection("users").document(participant.userId)
@@ -891,22 +919,23 @@ class AdminRepository(
             val tourRef = db.collection("tournaments").document(tournament.id)
             val stamp = System.currentTimeMillis()
             val txRef = db.collection("transactions").document("tx_winner_${tournament.id}_$stamp")
+            val ledgerRef = db.collection("coin_ledger").document("cl_winner_${tournament.id}_$stamp")
             val notifRef = db.collection("notifications").document("notif_winner_${tournament.id}_$stamp")
             val logRef = db.collection("admin_audit_logs").document("log_winner_${tournament.id}_$stamp")
 
             db.runTransaction { transaction ->
                 val user = transaction.get(userRef).toObject(UserProfile::class.java)
                     ?: throw IllegalStateException("Winner account not found")
+                val lbSnap = transaction.get(lbRef)
                 val existingResult = transaction.get(resultRef).toObject(MatchResult::class.java)
                 val safePrize = prizeAmount.coerceAtLeast(0L)
                 val creditDelta = if (existingResult?.payoutCredited == true) 0L else safePrize
 
-                val newWinBal = user.winningBalance + creditDelta
+                val newCoins = user.novaCoins + creditDelta
                 val newTotalWinnings = user.totalWinnings + creditDelta
                 val newTotalWins = user.totalWins + 1L
                 val newTotalKills = user.totalKills + kills.coerceAtLeast(0L)
                 val newTotalPoints = user.totalPoints + pointsEarned.coerceAtLeast(0L)
-                val updatedTitles = (listOf(cleanTitle) + user.winnerTitles).distinct().take(50)
                 val winnerIgn = participant.freeFireIgn.ifBlank { user.freeFireIgn.ifBlank { user.username } }.take(40)
 
                 transaction.update(
@@ -915,7 +944,7 @@ class AdminRepository(
                         "status" to "COMPLETED",
                         "winnerUserId" to participant.userId,
                         "winnerIgn" to winnerIgn,
-                        "winnerTitle" to cleanTitle,
+                        "winnerTitle" to "",
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
@@ -933,7 +962,7 @@ class AdminRepository(
                         "winningAmount" to safePrize,
                         "published" to true,
                         "payoutCredited" to true,
-                        "resultNote" to note.trim().ifBlank { "Winner Title: $cleanTitle" }.take(300),
+                        "resultNote" to note.trim().ifBlank { "Match Winner" }.take(300),
                         "createdAt" to (existingResult?.createdAt ?: FieldValue.serverTimestamp()),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -942,41 +971,54 @@ class AdminRepository(
                 transaction.update(
                     userRef,
                     mapOf(
-                        "winningBalance" to newWinBal,
+                        "novaCoins" to newCoins,
                         "totalWinnings" to newTotalWinnings,
                         "totalWins" to newTotalWins,
                         "totalKills" to newTotalKills,
                         "totalPoints" to newTotalPoints,
-                        "latestWinnerTitle" to cleanTitle,
-                        "winnerTitles" to updatedTitles,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
 
-                transaction.update(
-                    lbRef,
-                    mapOf(
-                        "totalWinnings" to newTotalWinnings,
-                        "totalWins" to newTotalWins,
-                        "totalKills" to newTotalKills,
-                        "totalPoints" to newTotalPoints,
-                        "updatedAt" to FieldValue.serverTimestamp()
+                if (lbSnap.exists()) {
+                    transaction.update(
+                        lbRef,
+                        mapOf(
+                            "fCoins" to newCoins,
+                            "totalWinnings" to newTotalWinnings,
+                            "totalWins" to newTotalWins,
+                            "totalKills" to newTotalKills,
+                            "totalPoints" to newTotalPoints,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                )
+                }
 
                 if (creditDelta > 0L) {
                     transaction.set(
                         txRef,
                         mapOf(
                             "userId" to participant.userId,
-                            "txCode" to "CHAMP-${tournament.id.take(5).uppercase()}",
+                            "txCode" to "WIN-${tournament.id.take(5).uppercase()}",
                             "txType" to "WINNING_REWARD",
-                            "currency" to "WINNINGS",
+                            "currency" to "NOVA_COIN",
                             "amount" to creditDelta,
-                            "previousBalance" to user.winningBalance,
-                            "newBalance" to newWinBal,
+                            "previousBalance" to user.novaCoins,
+                            "newBalance" to newCoins,
                             "status" to "COMPLETED",
-                            "description" to "Winner ($cleanTitle) — ${tournament.title}".take(300),
+                            "description" to "Match Winner — ${tournament.title} (+$creditDelta F Coins)".take(300),
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    transaction.set(
+                        ledgerRef,
+                        mapOf(
+                            "userId" to participant.userId,
+                            "entryType" to "TOURNAMENT_PRIZE",
+                            "delta" to creditDelta,
+                            "balanceAfter" to newCoins,
+                            "description" to "Winner Prize (${tournament.title})".take(300),
+                            "referenceId" to tournament.id,
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     )
@@ -986,10 +1028,10 @@ class AdminRepository(
                     notifRef,
                     mapOf(
                         "userId" to participant.userId,
-                        "title" to "Winner Title Awarded: $cleanTitle!",
-                        "body" to "Congratulations! You were crowned $cleanTitle in ${tournament.title}" +
-                            if (creditDelta > 0L) " (+$creditDelta PKR prize credited)." else ".",
-                        "category" to "WINNER",
+                        "title" to "Match Winner: ${tournament.title}!",
+                        "body" to "Congratulations! You won ${tournament.title}" +
+                            if (creditDelta > 0L) " (+$creditDelta F Coins credited)." else ".",
+                        "category" to "WALLET",
                         "read" to false,
                         "createdAt" to FieldValue.serverTimestamp()
                     )
@@ -999,7 +1041,7 @@ class AdminRepository(
                     logRef,
                     newAuditLogMap(
                         adminUid, adminEmail, "DECIDE_WINNER", "tournament", tournament.id,
-                        "Crowned $winnerIgn as $cleanTitle", "Prize: $creditDelta PKR"
+                        "Confirmed $winnerIgn as winner", "Prize: $creditDelta F Coins"
                     )
                 )
             }.await()
@@ -1014,9 +1056,7 @@ class AdminRepository(
 
     suspend fun saveCoupon(
         code: String,
-        rewardType: String,
         rewardAmount: Long,
-        vipDays: Long,
         usageLimit: Long,
         active: Boolean
     ): Result<Unit> {
@@ -1030,9 +1070,9 @@ class AdminRepository(
                 db.collection("coupons").document(id),
                 mapOf(
                     "code" to cleanCode,
-                    "rewardType" to rewardType,
+                    "rewardType" to "NOVA_COIN",
                     "rewardAmount" to rewardAmount.coerceAtLeast(1L),
-                    "vipDays" to vipDays.coerceAtLeast(0L),
+                    "vipDays" to 0L,
                     "expiryMillis" to 0L,
                     "usageLimit" to usageLimit.coerceAtLeast(1L),
                     "usedCount" to 0L,
@@ -1043,7 +1083,7 @@ class AdminRepository(
             )
             batch.set(
                 db.collection("admin_audit_logs").document("log_$id"),
-                newAuditLogMap(adminUid, adminEmail, "CREATE_COUPON", "coupon", id, "Coupon $cleanCode created")
+                newAuditLogMap(adminUid, adminEmail, "CREATE_COUPON", "coupon", id, "Coupon $cleanCode created (+${rewardAmount} F Coins)")
             )
             batch.commit().await()
             Result.success(Unit)
@@ -1239,7 +1279,6 @@ class AdminRepository(
         appName: String,
         supportEmail: String,
         referralBonus: Long,
-        vipDiscountPercent: Long,
         maintenanceMode: Boolean,
         announcementBanner: String
     ): Result<Unit> {
@@ -1252,7 +1291,7 @@ class AdminRepository(
                     "appName" to appName.trim().ifBlank { "SK TOURNAMENTS" }.take(60),
                     "supportEmail" to supportEmail.trim().take(160),
                     "referralBonus" to referralBonus.coerceIn(0L, 500L),
-                    "vipDiscountPercent" to vipDiscountPercent.coerceIn(0L, 90L),
+                    "vipDiscountPercent" to 0L,
                     "dailyRewards" to listOf(10L, 15L, 20L, 30L, 40L, 50L, 100L),
                     "maintenanceMode" to maintenanceMode,
                     "announcementBanner" to announcementBanner.trim().take(400),
@@ -1327,7 +1366,7 @@ class AdminRepository(
         }
     }
 
-    suspend fun findPlayerByIdCode(rawPlayerId: String): Result<UserProfile> {
+    suspend fun findPlayerByIdCode(rawPlayerId: String): Result<PlayerLookupSummary> {
         return try {
             requireAdminUser()
             val cleanId = rawPlayerId.trim().uppercase()
@@ -1346,86 +1385,54 @@ class AdminRepository(
             if (userProfile == null) {
                 throw IllegalStateException("No registered player found with ID '$cleanId'")
             }
-            Result.success(userProfile)
+
+            val uid = userProfile.userId.ifBlank { userProfile.id }
+            val est = DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+
+            val latestWithdrawals = runCatching {
+                db.collection("withdrawals").whereEqualTo("userId", uid).get().await()
+                    .toObjects(WithdrawalRequest::class.java, est)
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    .take(3)
+            }.getOrDefault(emptyList())
+
+            val allUserTransactions = runCatching {
+                db.collection("transactions").whereEqualTo("userId", uid).get().await()
+                    .toObjects(WalletTransaction::class.java, est)
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }.getOrDefault(emptyList())
+
+            val latestWithdrawalTransactions = allUserTransactions
+                .filter { it.txType in setOf("WITHDRAWAL", "WITHDRAWAL_REQUEST") }
+                .take(3)
+
+            val latestDepositTransactions = allUserTransactions
+                .filter {
+                    it.txType == "DIAMOND_DEPOSIT" ||
+                        (it.txType == "ADMIN_ADJUSTMENT" && it.newBalance > it.previousBalance)
+                }
+                .take(3)
+
+            val latestDiamondRequests = runCatching {
+                db.collection("diamond_requests").whereEqualTo("userId", uid).get().await()
+                    .toObjects(DiamondRequest::class.java, est)
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    .take(3)
+            }.getOrDefault(emptyList())
+
+            Result.success(
+                PlayerLookupSummary(
+                    player = userProfile.copy(userId = uid),
+                    latestWithdrawals = latestWithdrawals,
+                    latestWithdrawalTransactions = latestWithdrawalTransactions,
+                    latestDepositTransactions = latestDepositTransactions,
+                    latestDiamondRequests = latestDiamondRequests
+                )
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.GET, "player_ids/${rawPlayerId.trim().uppercase()}")
-            Result.failure(e)
-        }
-    }
-
-    suspend fun setVipBadgeById(
-        targetUser: UserProfile,
-        vipActive: Boolean,
-        vipDays: Long,
-        vipDiscountPercent: Long,
-        reason: String
-    ): Result<UserProfile> {
-        return try {
-            val (adminUid, adminEmail) = requireAdminUser()
-            val userRef = db.collection("users").document(targetUser.userId)
-            val lbRef = db.collection("leaderboard_public").document(targetUser.userId)
-            val stamp = System.currentTimeMillis()
-            val finalReason = reason.trim().ifBlank { if (vipActive) "VIP Pass granted by Admin" else "VIP Pass revoked by Admin" }
-
-            val updated = db.runTransaction { transaction ->
-                val latest = transaction.get(userRef).toObject(UserProfile::class.java)
-                    ?: throw IllegalStateException("Player account not found")
-                val newVipExpiry = if (vipActive) {
-                    val base = maxOf(System.currentTimeMillis(), latest.vipExpiryMillis)
-                    if (vipDays > 0L) base + vipDays * 86_400_000L else 0L
-                } else 0L
-                val finalDiscount = if (vipActive) vipDiscountPercent.coerceIn(0L, 90L) else 0L
-
-                transaction.update(
-                    userRef,
-                    mapOf(
-                        "vipActive" to vipActive,
-                        "vipExpiryMillis" to newVipExpiry,
-                        "vipDiscountPercent" to finalDiscount,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                transaction.update(
-                    lbRef,
-                    mapOf(
-                        "vipActive" to vipActive,
-                        "fCoins" to latest.novaCoins,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                transaction.set(
-                    db.collection("notifications").document("notif_vip_${targetUser.userId}_$stamp"),
-                    mapOf(
-                        "userId" to targetUser.userId,
-                        "title" to if (vipActive) "VIP Badge Unlocked!" else "VIP Status Updated",
-                        "body" to finalReason.take(400),
-                        "category" to "VIP",
-                        "read" to false,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                transaction.set(
-                    db.collection("admin_audit_logs").document("log_vip_${targetUser.userId}_$stamp"),
-                    newAuditLogMap(
-                        adminUid, adminEmail,
-                        if (vipActive) "GRANT_VIP_BADGE" else "REVOKE_VIP_BADGE",
-                        "user", targetUser.userId, finalReason,
-                        "PlayerID:${latest.playerIdCode}, Days:$vipDays, Discount:$finalDiscount%"
-                    )
-                )
-                latest.copy(
-                    vipActive = vipActive,
-                    vipExpiryMillis = newVipExpiry,
-                    vipDiscountPercent = finalDiscount
-                )
-            }.await()
-            Result.success(updated)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "users/${targetUser.userId}")
             Result.failure(e)
         }
     }
@@ -1485,12 +1492,30 @@ class AdminRepository(
     suspend fun setBanStatusByAdmin(
         targetUser: UserProfile,
         banned: Boolean,
-        reason: String
+        reason: String,
+        isPermanent: Boolean = true,
+        durationHours: Long = 0L
     ): Result<UserProfile> {
         return try {
             val (adminUid, adminEmail) = requireAdminUser()
-            val newStatus = if (banned) "banned" else "active"
-            val cleanReason = reason.trim().ifBlank { if (banned) "Account banned by Admin" else "Account unbanned by Admin" }
+            val newStatus = when {
+                !banned -> "active"
+                isPermanent -> "banned"
+                else -> "suspended"
+            }
+            val safeHours = durationHours.coerceAtLeast(1L)
+            val expiresAt = if (banned && !isPermanent) {
+                System.currentTimeMillis() + safeHours * 3_600_000L
+            } else {
+                0L
+            }
+            val cleanReason = reason.trim().ifBlank {
+                when {
+                    !banned -> "Account unbanned by Admin"
+                    isPermanent -> "Permanently banned by Admin"
+                    else -> "Temporarily banned for ${safeHours}h by Admin"
+                }
+            }
 
             val userRef = db.collection("users").document(targetUser.userId)
             val stamp = System.currentTimeMillis()
@@ -1501,6 +1526,8 @@ class AdminRepository(
                     userRef,
                     mapOf(
                         "accountStatus" to newStatus,
+                        "banReason" to if (banned) cleanReason.take(300) else "",
+                        "banExpiresAtMillis" to expiresAt,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
@@ -1508,7 +1535,11 @@ class AdminRepository(
                     db.collection("notifications").document("notif_ban_${targetUser.userId}_$stamp"),
                     mapOf(
                         "userId" to targetUser.userId,
-                        "title" to if (banned) "Account Banned" else "Account Restored",
+                        "title" to when {
+                            !banned -> "Account Restored"
+                            isPermanent -> "Account Permanently Banned"
+                            else -> "Account Temporarily Banned"
+                        },
                         "body" to cleanReason.take(400),
                         "category" to "SYSTEM",
                         "read" to false,
@@ -1518,17 +1549,90 @@ class AdminRepository(
                 transaction.set(
                     db.collection("admin_audit_logs").document("log_ban_${targetUser.userId}_$stamp"),
                     newAuditLogMap(
-                        adminUid, adminEmail, if (banned) "BAN_PLAYER" else "UNBAN_PLAYER",
-                        "user", targetUser.userId, cleanReason, "PlayerID:${latest.playerIdCode}"
+                        adminUid,
+                        adminEmail,
+                        when {
+                            !banned -> "UNBAN_PLAYER"
+                            isPermanent -> "BAN_PERMANENT"
+                            else -> "BAN_TEMPORARY"
+                        },
+                        "user",
+                        targetUser.userId,
+                        cleanReason,
+                        "PlayerID:${latest.playerIdCode}, Status:$newStatus, Hours:${if (!isPermanent && banned) safeHours else 0L}"
                     )
                 )
-                latest.copy(accountStatus = newStatus)
+                latest.copy(
+                    accountStatus = newStatus,
+                    banReason = if (banned) cleanReason.take(300) else "",
+                    banExpiresAtMillis = expiresAt
+                )
             }.await()
             Result.success(updated)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "users/${targetUser.userId}")
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun deleteCollectionInBatches(collectionName: String): Int {
+        val snap = db.collection(collectionName).get().await()
+        val docs = snap.documents
+        if (docs.isEmpty()) return 0
+        docs.chunked(400).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { batch.delete(it.reference) }
+            batch.commit().await()
+        }
+        return docs.size
+    }
+
+    suspend fun clearAllDeposits(): Result<Int> {
+        return try {
+            requireAdminUser()
+            Result.success(deleteCollectionInBatches("diamond_requests"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "diamond_requests")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearAllWithdrawals(): Result<Int> {
+        return try {
+            requireAdminUser()
+            Result.success(deleteCollectionInBatches("withdrawals"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "withdrawals")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearAllMatchResults(): Result<Int> {
+        return try {
+            requireAdminUser()
+            Result.success(deleteCollectionInBatches("match_results"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "match_results")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearAllAuditLogs(): Result<Int> {
+        return try {
+            requireAdminUser()
+            Result.success(deleteCollectionInBatches("admin_audit_logs"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "admin_audit_logs")
             Result.failure(e)
         }
     }

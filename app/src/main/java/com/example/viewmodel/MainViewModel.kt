@@ -110,9 +110,6 @@ class MainViewModel(
     val couponRedemptions: StateFlow<List<CouponRedemption>> =
         repository.observeMyCouponRedemptions(currentUserId).safeStateIn(emptyList(), "Coupons")
 
-    val referrals: StateFlow<List<ReferralRecord>> =
-        repository.observeMyReferrals(currentUserId).safeStateIn(emptyList(), "Referrals")
-
     val supportTickets: StateFlow<List<SupportTicket>> =
         repository.observeMySupportTickets(currentUserId).safeStateIn(emptyList(), "Tickets")
 
@@ -213,8 +210,7 @@ class MainViewModel(
 
     fun submitDeposit(
         username: String,
-        amountDiamonds: Long,
-        amountPkr: Long,
+        amountFCoins: Long,
         transactionRef: String,
         proofNote: String,
         proofImageUri: String,
@@ -225,15 +221,15 @@ class MainViewModel(
             val res = repository.submitDiamondDepositRequest(
                 username = username,
                 paymentSettings = paymentSettings.value,
-                amountDiamonds = amountDiamonds,
-                amountPkr = amountPkr,
+                amountDiamonds = amountFCoins,
+                amountPkr = amountFCoins,
                 transactionRef = transactionRef,
                 proofNote = proofNote,
                 proofImageUri = proofImageUri
             )
             _busy.value = false
             res.onSuccess {
-                _feedback.value = FeedbackBanner("Diamond request successfully sent to Admin!")
+                _feedback.value = FeedbackBanner("F Coin deposit request sent to Admin!")
                 onSuccess()
             }.onFailure {
                 _feedback.value = FeedbackBanner(it.localizedMessage ?: "Deposit request failed", isError = true)
@@ -254,21 +250,72 @@ class MainViewModel(
         }
     }
 
+    fun clearAllDeposits() {
+        viewModelScope.launch {
+            _busy.value = true
+            val res = repository.clearAllDeposits()
+            _busy.value = false
+            res.onSuccess { count ->
+                _feedback.value = FeedbackBanner(if (count > 0) "Cleared $count deposit receipt(s)." else "Deposit history is already empty.")
+            }.onFailure {
+                _feedback.value = FeedbackBanner(it.localizedMessage ?: "Clear failed", isError = true)
+            }
+        }
+    }
+
+    fun clearAllWithdrawals() {
+        viewModelScope.launch {
+            _busy.value = true
+            val res = repository.clearAllWithdrawals()
+            _busy.value = false
+            res.onSuccess { count ->
+                _feedback.value = FeedbackBanner(if (count > 0) "Cleared $count withdrawal record(s)." else "Withdrawal history is already empty.")
+            }.onFailure {
+                _feedback.value = FeedbackBanner(it.localizedMessage ?: "Clear failed", isError = true)
+            }
+        }
+    }
+
+    fun clearAllWalletHistory() {
+        viewModelScope.launch {
+            _busy.value = true
+            val res = repository.clearAllWalletHistory()
+            _busy.value = false
+            res.onSuccess { count ->
+                _feedback.value = FeedbackBanner(if (count > 0) "Cleared $count wallet history item(s)." else "Wallet history is already empty.")
+            }.onFailure {
+                _feedback.value = FeedbackBanner(it.localizedMessage ?: "Clear failed", isError = true)
+            }
+        }
+    }
+
+    fun clearAllNotifications() {
+        viewModelScope.launch {
+            _busy.value = true
+            val res = repository.clearAllNotifications()
+            _busy.value = false
+            res.onSuccess { count ->
+                _feedback.value = FeedbackBanner(if (count > 0) "Cleared $count notification(s)." else "Notifications already empty.")
+            }.onFailure {
+                _feedback.value = FeedbackBanner(it.localizedMessage ?: "Clear failed", isError = true)
+            }
+        }
+    }
+
     fun requestWithdrawal(
         amount: Long,
         method: String,
         holderName: String,
         accountNumber: String,
         details: String,
-        sourceCurrency: String = "NOVA_COIN",
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
             _busy.value = true
-            val res = repository.requestWithdrawal(amount, method, holderName, accountNumber, details, sourceCurrency)
+            val res = repository.requestWithdrawal(amount, method, holderName, accountNumber, details, "NOVA_COIN")
             _busy.value = false
             res.onSuccess {
-                _feedback.value = FeedbackBanner("Withdrawal request submitted for admin payout.")
+                _feedback.value = FeedbackBanner("F Coin withdrawal request submitted for admin payout.")
                 onSuccess()
             }.onFailure {
                 _feedback.value = FeedbackBanner(it.localizedMessage ?: "Withdrawal failed", isError = true)
@@ -282,40 +329,11 @@ class MainViewModel(
             val res = repository.redeemCoupon(code)
             _busy.value = false
             res.onSuccess { coupon ->
-                if (coupon.rewardType == "NOVA_COIN" || coupon.rewardType == "DISCOUNT") {
-                    _coinCelebration.value = coupon.rewardAmount
-                }
-                val rewardName = if (coupon.rewardType == "DIAMONDS") "Diamonds" else "F Coins"
-                _feedback.value = FeedbackBanner("Coupon ${coupon.code} redeemed! +${coupon.rewardAmount} $rewardName")
+                _coinCelebration.value = coupon.rewardAmount
+                _feedback.value = FeedbackBanner("Coupon ${coupon.code} redeemed! +${coupon.rewardAmount} F Coins")
                 onSuccess()
             }.onFailure {
                 _feedback.value = FeedbackBanner(it.localizedMessage ?: "Coupon invalid", isError = true)
-            }
-        }
-    }
-
-    fun applyReferralCode(code: String) {
-        viewModelScope.launch {
-            _busy.value = true
-            val res = repository.applyReferralCode(code)
-            _busy.value = false
-            res.onSuccess { bonus ->
-                _feedback.value = FeedbackBanner("Referral applied! +$bonus Diamonds awarded.")
-            }.onFailure {
-                _feedback.value = FeedbackBanner(it.localizedMessage ?: "Referral failed", isError = true)
-            }
-        }
-    }
-
-    fun claimReferrerBonus(record: ReferralRecord) {
-        viewModelScope.launch {
-            _busy.value = true
-            val res = repository.claimReferrerReward(record)
-            _busy.value = false
-            res.onSuccess { bonus ->
-                _feedback.value = FeedbackBanner("+$bonus Diamonds referrer bonus credited!")
-            }.onFailure {
-                _feedback.value = FeedbackBanner(it.localizedMessage ?: "Could not claim referral", isError = true)
             }
         }
     }

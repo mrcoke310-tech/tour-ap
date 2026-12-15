@@ -24,18 +24,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.LeaderboardEntry
-import com.example.data.MatchResult
+import com.example.ui.components.FCoinBadge
+import com.example.ui.components.GoogleAdBannerSlot
 import com.example.ui.components.HoloGlassCard
-import com.example.ui.components.StatusChip
 import com.example.ui.theme.*
 
 @Composable
 fun LeaderboardScreen(
     leaderboard: List<LeaderboardEntry>,
-    publishedResults: List<MatchResult>
+    lowMotionMode: Boolean = false
 ) {
-    var selectedPeriod by remember { mutableStateOf("ALL_TIME") }
-    var showResultsTab by remember { mutableStateOf(false) }
+    val ranked = remember(leaderboard) {
+        leaderboard.sortedWith(
+            compareByDescending<LeaderboardEntry> { it.fCoins }
+                .thenByDescending { it.totalWins }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -43,129 +47,87 @@ fun LeaderboardScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("CYBER LEADERBOARD", style = MaterialTheme.typography.headlineMedium, color = SoftWhite)
-            Text("Verified tournament rankings & match results", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("ALL_TIME" to "All-Time", "MONTHLY" to "Monthly", "WEEKLY" to "Weekly").forEach { (key, label) ->
-                    FilterChip(
-                        selected = !showResultsTab && selectedPeriod == key,
-                        onClick = {
-                            showResultsTab = false
-                            selectedPeriod = key
-                        },
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall) }
-                    )
-                }
-                FilterChip(
-                    selected = showResultsTab,
-                    onClick = { showResultsTab = true },
-                    label = { Text("Results", style = MaterialTheme.typography.labelSmall) }
-                )
-            }
+            Text("ARENA RANKS", style = MaterialTheme.typography.headlineMedium, color = SoftWhite)
+            Text("Players ranked by F Coins & Match Wins", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
         }
 
-        if (showResultsTab) {
-            if (publishedResults.isEmpty()) {
-                item { EmptyStateCard("No verified match results published yet.") }
-            } else {
-                itemsIndexed(publishedResults, key = { _, item -> item.id }) { _, res ->
-                    HoloGlassCard(accentColor = if (res.placement == 1L) PremiumGold else ElectricCyan) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(res.tournamentTitle, style = MaterialTheme.typography.titleSmall, color = SoftWhite)
-                                Text(
-                                    "Player: ${res.freeFireIgn} • Rank #${res.placement} • ${res.kills} Kills",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ElectricCyan
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("${res.pointsEarned} PTS", style = MaterialTheme.typography.labelLarge, color = NeonViolet)
-                                if (res.winningAmount > 0L) {
-                                    Text("+${res.winningAmount} PRIZE", style = MaterialTheme.typography.labelSmall, color = SuccessGreen)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        if (ranked.isEmpty()) {
+            item { EmptyStateCard("Rankings populate automatically as players earn F Coins and win matches.") }
         } else {
-            val ranked = leaderboard.sortedByDescending { it.totalPoints }
-            if (ranked.isEmpty()) {
-                item { EmptyStateCard("Rankings populate automatically as players compete in SK Tournaments.") }
-            } else {
-                // Top-3 Futuristic Podium
-                item {
-                    TopThreePodium(topThree = ranked.take(3))
+            item {
+                TopThreePodium(topThree = ranked.take(3), lowMotionMode = lowMotionMode)
+            }
+            item {
+                GoogleAdBannerSlot(
+                    placementTag = "leaderboard_google_ad_slot",
+                    height = 68.dp
+                )
+            }
+            itemsIndexed(ranked, key = { _, entry -> entry.id }) { index, entry ->
+                val rank = index + 1
+                val rankColor = when (rank) {
+                    1 -> PremiumGold
+                    2 -> NeonViolet
+                    3 -> ElectricCyan
+                    else -> SubtleBorder
                 }
-                itemsIndexed(ranked, key = { _, entry -> entry.id }) { index, entry ->
-                    val rank = index + 1
-                    val rankColor = when (rank) {
-                        1 -> PremiumGold
-                        2 -> NeonViolet
-                        3 -> ElectricCyan
-                        else -> SubtleBorder
-                    }
-                    HoloGlassCard(accentColor = rankColor) {
+                HoloGlassCard(accentColor = rankColor) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.weight(1f)
+                            Text(
+                                text = "#$rank",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (rank <= 3) rankColor else MutedSlate,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(ElevatedNavy)
+                                    .border(1.dp, rankColor, CircleShape),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "#$rank",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (rank <= 3) rankColor else MutedSlate
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(ElevatedNavy)
-                                        .border(1.dp, rankColor, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (entry.avatarUri.isNotBlank()) {
-                                        AsyncImage(
-                                            model = entry.avatarUri,
-                                            contentDescription = entry.username,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    } else {
-                                        Icon(Icons.Filled.Person, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(20.dp))
-                                    }
-                                }
-                                Column {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(entry.username, style = MaterialTheme.typography.titleSmall, color = SoftWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (entry.vipActive) {
-                                            StatusChip(label = "VIP", color = PremiumGold)
-                                        }
-                                    }
-                                    Text(
-                                        "${entry.totalWins} Wins • ${entry.totalKills} Kills • ${entry.totalWinnings} Won",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MutedSlate
+                                if (entry.avatarUri.isNotBlank()) {
+                                    AsyncImage(
+                                        model = entry.avatarUri,
+                                        contentDescription = entry.username,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
                                     )
+                                } else {
+                                    Icon(Icons.Filled.Person, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(20.dp))
                                 }
                             }
-                            Text(
-                                text = "${entry.totalPoints} PTS",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = SuccessGreen
-                            )
+                            Column {
+                                Text(
+                                    text = entry.username,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = SoftWhite,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${entry.totalWins} Wins",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SuccessGreen
+                                )
+                            }
                         }
+                        FCoinBadge(
+                            amount = entry.fCoins,
+                            label = "F Coins",
+                            coinSize = 22.dp,
+                            lowMotionMode = lowMotionMode
+                        )
                     }
                 }
             }
@@ -174,20 +136,23 @@ fun LeaderboardScreen(
 }
 
 @Composable
-private fun TopThreePodium(topThree: List<LeaderboardEntry>) {
+private fun TopThreePodium(
+    topThree: List<LeaderboardEntry>,
+    lowMotionMode: Boolean
+) {
     HoloGlassCard(accentColor = PremiumGold, secondaryAccent = NeonViolet) {
-        Text("TOP 3 ARENA CHAMPIONS", style = MaterialTheme.typography.labelLarge, color = PremiumGold)
+        Text("TOP 3 ARENA LEADERS", style = MaterialTheme.typography.labelLarge, color = PremiumGold)
         Spacer(modifier = Modifier.height(14.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Bottom
         ) {
-            PodiumPedestal(entry = topThree.getOrNull(1), rank = 2, height = 74.dp, accent = NeonViolet, modifier = Modifier.weight(1f))
+            PodiumPedestal(entry = topThree.getOrNull(1), rank = 2, height = 74.dp, accent = NeonViolet, lowMotionMode = lowMotionMode, modifier = Modifier.weight(1f))
             Spacer(modifier = Modifier.width(8.dp))
-            PodiumPedestal(entry = topThree.getOrNull(0), rank = 1, height = 98.dp, accent = PremiumGold, modifier = Modifier.weight(1f))
+            PodiumPedestal(entry = topThree.getOrNull(0), rank = 1, height = 98.dp, accent = PremiumGold, lowMotionMode = lowMotionMode, modifier = Modifier.weight(1f))
             Spacer(modifier = Modifier.width(8.dp))
-            PodiumPedestal(entry = topThree.getOrNull(2), rank = 3, height = 60.dp, accent = ElectricCyan, modifier = Modifier.weight(1f))
+            PodiumPedestal(entry = topThree.getOrNull(2), rank = 3, height = 60.dp, accent = ElectricCyan, lowMotionMode = lowMotionMode, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -198,6 +163,7 @@ private fun PodiumPedestal(
     rank: Int,
     height: Dp,
     accent: Color,
+    lowMotionMode: Boolean,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -214,8 +180,14 @@ private fun PodiumPedestal(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        FCoinBadge(
+            amount = entry?.fCoins ?: 0L,
+            label = null,
+            coinSize = 16.dp,
+            lowMotionMode = lowMotionMode
+        )
         Text(
-            text = "${entry?.totalPoints ?: 0} PTS",
+            text = "${entry?.totalWins ?: 0} Wins",
             style = MaterialTheme.typography.labelSmall,
             color = accent
         )
